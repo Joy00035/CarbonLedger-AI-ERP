@@ -1,0 +1,340 @@
+{
+  "timestamp": "2026-12-28T16:52:46",
+  "company_baseline": {
+    "company": "銳鋒精密工業股份有限公司（模擬標竿個案）",
+    "annual_revenue_twd": 850000000,
+    "employees": 185,
+    "total_output_tonnes": 6200.0,
+    "eu_export_share": 0.42,
+    "expected_eu_tonnes": 2604.0,
+    "scope1_tco2e": 1420.0,
+    "scope2_tco2e": 4680.0,
+    "scope1_plus_2_tco2e": 6100.0,
+    "scope3_tco2e": 14850.0,
+    "total_org_tco2e": 20950.0,
+    "scope_shares_pct": {
+      "scope1": 6.78,
+      "scope2": 22.34,
+      "scope3": 70.88
+    },
+    "electricity_ef_2024_kg_per_kwh": 0.474,
+    "electricity_ef_2025_industry_kg_per_kwh": 0.466,
+    "electricity_ef_2025_avg_kg_per_kwh": 0.467,
+    "implied_annual_kwh_at_0474": 9873417.72,
+    "scope2_recalc_at_0466_tco2e": 4601.01,
+    "exceeds_tw_carbon_fee_25k_threshold": false
+  },
+  "sku_cbam_model": {
+    "ets_eur_base": 85.0,
+    "fx_twd_per_eur": 35.0,
+    "ets_twd_per_t": 2975.0,
+    "total_eu_tonnes": 2604.0,
+    "matches_42pct_of_6200t": true,
+    "total_eu_sku_revenue_twd": 315984000.0,
+    "eu_sku_revenue_share_of_total_pct": 37.17,
+    "skus": [
+      {
+        "sku_id": "SKU-BOLT-M12",
+        "name": "M12 高強度不鏽鋼結構螺栓",
+        "cn_code": "CN 7318 15",
+        "eu_tonnes": 1450.0,
+        "unit_price_twd": 98000,
+        "eu_revenue_twd": 142100000.0,
+        "ef_default": 2.86,
+        "ef_actual_bom": 2.14,
+        "ef_green_mrp": 1.58,
+        "em_default_tco2e": 4147.0,
+        "em_actual_bom_tco2e": 3103.0,
+        "em_green_mrp_tco2e": 2291.0,
+        "save_stage1_actual_vs_default_tco2e": 1044.0,
+        "save_stage2_mrp_vs_actual_tco2e": 812.0,
+        "save_total_mrp_vs_default_tco2e": 1856.0,
+        "reduction_pct_act_vs_def": 25.17,
+        "reduction_pct_mrp_vs_act": 26.17,
+        "reduction_pct_mrp_vs_def": 44.76,
+        "full_cbam_cost_per_t_default_twd": 8508.5,
+        "full_cbam_cost_per_t_actual_twd": 6366.5,
+        "full_cbam_cost_per_t_mrp_twd": 4700.5,
+        "margin_impact_pct_default_vs_mrp": 3.89
+      },
+      {
+        "sku_id": "SKU-FLANGE-AL6061",
+        "name": "6061-T6 精密鋁合金法蘭件",
+        "cn_code": "CN 7616 99",
+        "eu_tonnes": 620.0,
+        "unit_price_twd": 215000,
+        "eu_revenue_twd": 133300000.0,
+        "ef_default": 8.4,
+        "ef_actual_bom": 6.12,
+        "ef_green_mrp": 3.85,
+        "em_default_tco2e": 5208.0,
+        "em_actual_bom_tco2e": 3794.4,
+        "em_green_mrp_tco2e": 2387.0,
+        "save_stage1_actual_vs_default_tco2e": 1413.6,
+        "save_stage2_mrp_vs_actual_tco2e": 1407.4,
+        "save_total_mrp_vs_default_tco2e": 2821.0,
+        "reduction_pct_act_vs_def": 27.14,
+        "reduction_pct_mrp_vs_act": 37.09,
+        "reduction_pct_mrp_vs_def": 54.17,
+        "full_cbam_cost_per_t_default_twd": 24990.0,
+        "full_cbam_cost_per_t_actual_twd": 18207.0,
+        "full_cbam_cost_per_t_mrp_twd": 11453.75,
+        "margin_impact_pct_default_vs_mrp": 6.3
+      },
+      {
+        "sku_id": "SKU-NUT-S45C",
+        "name": "S45C 碳鋼六角螺帽",
+        "cn_code": "CN 7318 16",
+        "eu_tonnes": 534.0,
+        "unit_price_twd": 76000,
+        "eu_revenue_twd": 40584000.0,
+        "ef_default": 2.45,
+        "ef_actual_bom": 1.92,
+        "ef_green_mrp": 1.48,
+        "em_default_tco2e": 1308.3,
+        "em_actual_bom_tco2e": 1025.28,
+        "em_green_mrp_tco2e": 790.32,
+        "save_stage1_actual_vs_default_tco2e": 283.02,
+        "save_stage2_mrp_vs_actual_tco2e": 234.96,
+        "save_total_mrp_vs_default_tco2e": 517.98,
+        "reduction_pct_act_vs_def": 21.63,
+        "reduction_pct_mrp_vs_act": 22.92,
+        "reduction_pct_mrp_vs_def": 39.59,
+        "full_cbam_cost_per_t_default_twd": 7288.75,
+        "full_cbam_cost_per_t_actual_twd": 5712.0,
+        "full_cbam_cost_per_t_mrp_twd": 4403.0,
+        "margin_impact_pct_default_vs_mrp": 3.8
+      }
+    ],
+    "totals": {
+      "em_default_tco2e": 10663.3,
+      "em_actual_bom_tco2e": 7922.68,
+      "em_green_mrp_tco2e": 5468.32,
+      "save_stage1_actual_vs_default_tco2e": 2740.62,
+      "save_stage2_mrp_vs_actual_tco2e": 2454.36,
+      "save_total_mrp_vs_default_tco2e": 5194.98,
+      "reduction_pct_stage1": 25.7,
+      "reduction_pct_stage2_mrp_vs_actual": 30.98,
+      "reduction_pct_total_mrp_vs_default": 48.72,
+      "full_cbam_exposure_default_wan": 3172.33,
+      "full_cbam_exposure_actual_wan": 2357.0,
+      "full_cbam_exposure_mrp_wan": 1626.83,
+      "full_cbam_saving_total_wan": 1545.51,
+      "full_cbam_saving_stage1_wan": 815.33,
+      "full_cbam_saving_stage2_wan": 730.17
+    },
+    "ets_sensitivity": [
+      {
+        "ets_eur": 60,
+        "ets_twd": 2100.0,
+        "full_exposure_default_wan": 2239.29,
+        "full_exposure_actual_wan": 1663.76,
+        "full_exposure_mrp_wan": 1148.35,
+        "full_saving_total_wan": 1090.95,
+        "full_saving_stage1_wan": 575.53,
+        "full_saving_stage2_wan": 515.42
+      },
+      {
+        "ets_eur": 75,
+        "ets_twd": 2625.0,
+        "full_exposure_default_wan": 2799.12,
+        "full_exposure_actual_wan": 2079.7,
+        "full_exposure_mrp_wan": 1435.43,
+        "full_saving_total_wan": 1363.68,
+        "full_saving_stage1_wan": 719.41,
+        "full_saving_stage2_wan": 644.27
+      },
+      {
+        "ets_eur": 85,
+        "ets_twd": 2975.0,
+        "full_exposure_default_wan": 3172.33,
+        "full_exposure_actual_wan": 2357.0,
+        "full_exposure_mrp_wan": 1626.83,
+        "full_saving_total_wan": 1545.51,
+        "full_saving_stage1_wan": 815.33,
+        "full_saving_stage2_wan": 730.17
+      },
+      {
+        "ets_eur": 100,
+        "ets_twd": 3500.0,
+        "full_exposure_default_wan": 3732.16,
+        "full_exposure_actual_wan": 2772.94,
+        "full_exposure_mrp_wan": 1913.91,
+        "full_saving_total_wan": 1818.24,
+        "full_saving_stage1_wan": 959.22,
+        "full_saving_stage2_wan": 859.03
+      },
+      {
+        "ets_eur": 120,
+        "ets_twd": 4200.0,
+        "full_exposure_default_wan": 4478.59,
+        "full_exposure_actual_wan": 3327.53,
+        "full_exposure_mrp_wan": 2296.69,
+        "full_saving_total_wan": 2181.89,
+        "full_saving_stage1_wan": 1151.06,
+        "full_saving_stage2_wan": 1030.83
+      },
+      {
+        "ets_eur": 150,
+        "ets_twd": 5250.0,
+        "full_exposure_default_wan": 5598.23,
+        "full_exposure_actual_wan": 4159.41,
+        "full_exposure_mrp_wan": 2870.87,
+        "full_saving_total_wan": 2727.36,
+        "full_saving_stage1_wan": 1438.83,
+        "full_saving_stage2_wan": 1288.54
+      }
+    ]
+  },
+  "financial_model": {
+    "unit": "NT$ 萬元",
+    "capex_breakdown_wan": {
+      "dev_and_license": 120.0,
+      "erp_integration": 60.0,
+      "smart_meter_iot_gateway": 35.0,
+      "training_and_assurance_prep": 25.0
+    },
+    "capex_total_wan": 240.0,
+    "annual_opex_wan": 48.0,
+    "tco_3yr_wan": 384.0,
+    "inventory_hours_before": 1280.0,
+    "inventory_hours_after": 192.0,
+    "inventory_hours_saved": 1088.0,
+    "inventory_hours_reduction_pct": 85.0,
+    "annual_benefit_labor_consultant_wan": 186.0,
+    "annual_benefit_cbam_green_conservative_wan": 265.0,
+    "conservative_ratio_vs_full_cbam_saving_pct": 17.15,
+    "annual_gross_benefit_wan": 451.0,
+    "annual_net_cash_flow_wan": 403.0,
+    "gross_benefit_3yr_wan": 1353.0,
+    "net_cf_inflows_3yr_wan": 1209.0,
+    "cumulative_net_profit_3yr_wan": 969.0,
+    "cumulative_cash_flow_by_year": {
+      "Year_0": -240.0,
+      "Year_1": 163.0,
+      "Year_2": 566.0,
+      "Year_3": 969.0
+    },
+    "roi_tco_based_pct": 252.34,
+    "roi_capex_based_pct": 403.75,
+    "payback_years_exact": 0.5955,
+    "payback_months_exact": 7.15,
+    "discounted_payback_months_6pct": 7.58,
+    "discount_rate": 0.06,
+    "pv_by_year_wan": [
+      -240.0,
+      380.19,
+      358.67,
+      338.37
+    ],
+    "npv_6pct_wan": 837.22,
+    "irr_pct": 158.16
+  },
+  "taiwan_carbon_fee_model": {
+    "legal_basis": "環境部《碳費收費辦法》第 3、5、6 條（2024/08/29 發布）及《碳費徵收費率》（2024/10/21 公告）",
+    "group_scenario_emissions_tco2e": 32000.0,
+    "threshold_k_tco2e": 25000.0,
+    "hcl_adjustment_factors": {
+      "phase1": 0.2,
+      "phase2": 0.4,
+      "phase3": 0.6
+    },
+    "hcl_vs_k_breakeven_tco2e": 31250.0,
+    "general_enterprise_K_25000": {
+      "general": {
+        "rate_twd_per_t": 300.0,
+        "chargeable_tco2e": 7000.0,
+        "fee_twd": 2100000.0,
+        "fee_wan": 210.0
+      },
+      "preferential_B": {
+        "rate_twd_per_t": 100.0,
+        "chargeable_tco2e": 7000.0,
+        "fee_twd": 700000.0,
+        "fee_wan": 70.0
+      },
+      "preferential_A": {
+        "rate_twd_per_t": 50.0,
+        "chargeable_tco2e": 7000.0,
+        "fee_twd": 350000.0,
+        "fee_wan": 35.0
+      }
+    },
+    "high_carbon_leakage_K_0_factor_02": {
+      "general": {
+        "rate_twd_per_t": 300.0,
+        "chargeable_tco2e": 6400.0,
+        "fee_twd": 1920000.0,
+        "fee_wan": 192.0,
+        "note": "理論對照值（實務須核定自主減量計畫始得適用高碳洩漏係數，此時通常同步享有優惠費率 A/B）"
+      },
+      "preferential_B": {
+        "rate_twd_per_t": 100.0,
+        "chargeable_tco2e": 6400.0,
+        "fee_twd": 640000.0,
+        "fee_wan": 64.0,
+        "note": "法規要求須核定自主減量計畫方可適用高碳洩漏係數 0.2（不另扣 2.5 萬噸 K 值）"
+      },
+      "preferential_A": {
+        "rate_twd_per_t": 50.0,
+        "chargeable_tco2e": 6400.0,
+        "fee_twd": 320000.0,
+        "fee_wan": 32.0,
+        "note": "法規要求須核定自主減量計畫方可適用高碳洩漏係數 0.2（不另扣 2.5 萬噸 K 值）"
+      }
+    },
+    "max_saving_general_to_prefA_wan": 175.0,
+    "max_saving_general_to_hcl_prefA_wan": 178.0
+  },
+  "discrepancies_detected": [
+    {
+      "id": "MATH-01",
+      "severity": "CRITICAL",
+      "item": "3 支 SKU 歐盟出口總避免隱含碳排 (tCO2e/年)",
+      "brief_draft_value": "3,120 tCO2e（實測取代預設 1,810 + 綠色 MRP 1,310；完全退場等效年省 NT$928 萬）",
+      "exact_calculated_value": "5,194.98 tCO2e（實測取代預設 2,740.62 + 綠色 MRP 2,454.36；完全退場等效年省 NT$1,545.51 萬）",
+      "explanation": "依各 SKU 出口噸數 × 單位排放差精確相乘加總：M12 螺栓 1,450×(2.86-1.58)=1,856.00、鋁法蘭 620×(8.40-3.85)=2,821.00、S45C 螺帽 534×(2.45-1.48)=517.98，三項精確合計為 5,194.98 tCO2e （預設 10,663.30 → 實測 7,922.68 → 綠色 MRP 5,468.32）。原草稿 3,120 與逐項加總相差 2,074.98 tCO2e，必須全隊統一更正！"
+    },
+    {
+      "id": "MATH-02",
+      "severity": "HIGH",
+      "item": "綠色 MRP 較實測基線降碳百分比 (%)",
+      "brief_draft_value": "29.4%",
+      "exact_calculated_value": "30.98% (31.0%)",
+      "explanation": "精算 (7,922.68 - 5,468.32) / 7,922.68 = 30.98%（總降幅較歐盟預設值為 48.72%）。"
+    },
+    {
+      "id": "MATH-03",
+      "severity": "CRITICAL",
+      "item": "3 年期投資報酬率 (ROI)",
+      "brief_draft_value": "247.5%",
+      "exact_calculated_value": "252.34% (252.3%，以 3 年 TCO = NT$384 萬為分母；若以初期投資 240 萬為分母則為 403.75%)",
+      "explanation": "3 年總效益 = 451 × 3 = 1,353 萬；3 年總持有成本 TCO = 240 + 48 × 3 = 384 萬；3 年累計淨利益 = 1,353 - 384 = 969 萬。依標準 TCO 基礎 ROI = 969 / 384 = 252.34%（非 247.5%）。同時檢核 NPV (6%) = NT$837.22 萬（吻合 837 萬）、未折現回收期 = 240/403 = 0.5955 年 = 7.15 個月（約 7.2 個月）。"
+    }
+  ],
+  "canonical_baseline_summary": {
+    "sku_eu_tonnes_total": 2604.0,
+    "sku_default_total_tco2e": 10663.3,
+    "sku_actual_bom_total_tco2e": 7922.68,
+    "sku_green_mrp_total_tco2e": 5468.32,
+    "sku_stage1_saving_tco2e": 2740.62,
+    "sku_stage2_saving_tco2e": 2454.36,
+    "sku_total_saving_tco2e": 5194.98,
+    "sku_stage2_reduction_pct": 30.98,
+    "sku_total_reduction_pct": 48.72,
+    "cbam_full_saving_at_85eur_wan": 1545.51,
+    "cbam_2026_2027_conservative_benefit_wan": 265.0,
+    "labor_consultant_benefit_wan": 186.0,
+    "annual_gross_benefit_wan": 451.0,
+    "annual_opex_wan": 48.0,
+    "annual_net_cf_wan": 403.0,
+    "capex_wan": 240.0,
+    "tco_3yr_wan": 384.0,
+    "net_profit_3yr_wan": 969.0,
+    "roi_3yr_tco_pct": 252.34,
+    "roi_3yr_capex_pct": 403.75,
+    "payback_months_exact": 7.15,
+    "npv_6pct_wan": 837.22,
+    "irr_pct": 158.16
+  }
+}

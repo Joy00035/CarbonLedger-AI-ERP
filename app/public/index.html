@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CarbonLedger AI-ERP｜雙式碳帳本與多代理人 AI 綠色製造決策平台</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23059669'/%3E%3Cpath d='M9 17.5C9 12.8 12.6 9 17.5 9H23V14.5C23 19.4 19.2 23 14.5 23H9V17.5Z' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Persistent Enterprise Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
+            <rect width="32" height="32" rx="8" fill="url(#brandGrad)"/>
+            <path d="M9 17.5C9 12.8 12.6 9 17.5 9H23V14.5C23 19.4 19.2 23 14.5 23H9V17.5Z" stroke="#fff" stroke-width="2.2"/>
+            <path d="M9 23L19.5 12.5" stroke="#a7f3d0" stroke-width="2" stroke-linecap="round"/>
+            <defs>
+              <linearGradient id="brandGrad" x1="0" y1="0" x2="32" y2="32">
+                <stop stop-color="#10b981"/>
+                <stop offset="1" stop-color="#047857"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">CarbonLedger</div>
+          <div class="brand-sub">AI-ERP 綠色製造決策平台</div>
+        </div>
+      </div>
+
+      <div class="nav-section-label">核心決策模組</div>
+      <nav class="nav-menu" id="navMenu">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon">◈</span>
+          <span class="nav-label">碳營運總覽儀表板</span>
+        </button>
+        <button class="nav-item" data-view="ledger">
+          <span class="nav-icon">⇄</span>
+          <span class="nav-label">雙式碳帳本與交易中心</span>
+          <span class="nav-pill" id="navLedgerCount">7</span>
+        </button>
+        <button class="nav-item" data-view="bom">
+          <span class="nav-icon">❖</span>
+          <span class="nav-label">多階 BOM 碳足跡與毛利</span>
+        </button>
+        <button class="nav-item" data-view="copilot">
+          <span class="nav-icon">✦</span>
+          <span class="nav-label">AI 多代理人憑證工作台</span>
+          <span class="nav-pill accent">AI</span>
+        </button>
+        <button class="nav-item" data-view="mrp">
+          <span class="nav-icon">◎</span>
+          <span class="nav-label">綠色 MRP 與 CBAM 沙盒</span>
+        </button>
+        <button class="nav-item" data-view="taiwan-fee">
+          <span class="nav-icon">§</span>
+          <span class="nav-label">台灣碳費三級費率試算</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="entity-card">
+          <div class="entity-tag">標竿實證個案企業</div>
+          <div class="entity-name">銳鋒精密工業股份有限公司</div>
+          <div class="entity-meta">年營收 NT$8.5 億 · 185 人 · 6,200 噸</div>
+          <div class="entity-meta">歐盟出口佔比 <strong>42%</strong> (2,604 噸)</div>
+        </div>
+        <div class="sys-meta">
+          <span class="live-dot"></span>
+          <span>ISO 14064 / 14067 · EU CBAM Ready</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-area">
+      <!-- Top Header Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 class="page-title" id="pageTitle">碳營運總覽儀表板 (Green ERP Cockpit)</h1>
+          <span class="page-subtitle" id="pageSubtitle">銳鋒精密工業 2026 年度盤查基準即時監控 · 113 電力係數 0.474（支援 114 產業分流 0.466）</span>
+        </div>
+        <div class="topbar-right">
+          <div class="status-chip emerald" id="ledgerBalanceChip">
+            <span class="chip-dot"></span>
+            <span>雙式碳帳本借貸平衡 ✓ 0.00 tCO2e</span>
+          </div>
+          <div class="status-chip slate">
+            <span>EU ETS 參考價</span>
+            <strong>€85 / t</strong>
+            <span class="muted">(NT$2,975)</span>
+          </div>
+          <div class="status-chip blue">
+            <span>2026 基準總排</span>
+            <strong id="topbarTotalEmission">20,950</strong>
+            <span>tCO2e</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Toast Notification -->
+      <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+      <!-- View Containers -->
+      <main class="content">
+        <!-- VIEW 1: DASHBOARD -->
+        <section id="view-dashboard" class="view active"></section>
+
+        <!-- VIEW 2: DOUBLE-ENTRY CARBON LEDGER -->
+        <section id="view-ledger" class="view"></section>
+
+        <!-- VIEW 3: MULTI-LEVEL BOM PCF -->
+        <section id="view-bom" class="view"></section>
+
+        <!-- VIEW 4: AI MULTI-AGENT COPILOT -->
+        <section id="view-copilot" class="view"></section>
+
+        <!-- VIEW 5: GREEN-MRP & CBAM SANDBOX -->
+        <section id="view-mrp" class="view"></section>
+
+        <!-- VIEW 6: TAIWAN CARBON FEE COMPLIANCE -->
+        <section id="view-taiwan-fee" class="view"></section>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
