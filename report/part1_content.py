@@ -33,6 +33,8 @@ part1_content.py
 
 from __future__ import annotations
 
+from pathlib import Path
+
 # ------------------------------------------------------------------------------
 # 全隊統一精確數值基準表（100% 對齊 compliance-auditor #12 與 researcher #11）
 # ------------------------------------------------------------------------------
@@ -81,7 +83,7 @@ METRICS = {
     "irr_pct": "158.2%",
 }
 
-DIAGRAM_DIR = "d:/e化系統/assets/diagrams"
+DIAGRAM_DIR = str(Path(__file__).resolve().parents[1] / "assets" / "diagrams")
 
 # ------------------------------------------------------------------------------
 # 封面資訊（cover）— 100% 對齊《競賽投稿範本_2027.docx》官方 4 列資訊表（Section 1，無頁碼）

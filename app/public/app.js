@@ -38,6 +38,8 @@ const state = {
   activeView: 'dashboard',
   dashboard: null,
   ledger: null,
+  audit: null,
+  referenceData: null,
   bom: null,
   selectedSku: 'SKU-FLANGE-AL6061',
   bomScenario: 'optimized', // 'default' | 'actual' | 'optimized'
@@ -86,7 +88,7 @@ function updateTopbarFromState() {
     if (countEl) countEl.textContent = tb.entryCount;
     const chip = document.getElementById('ledgerBalanceChip');
     if (chip) {
-      chip.innerHTML = `<span class="chip-dot"></span><span>雙式碳帳本借貸平衡 ✓ ${tb.carbonDiff.toFixed(2)} tCO2e (${tb.entryCount} 筆)</span>`;
+      chip.innerHTML = `<span class="chip-dot"></span><span>財碳帳平衡 ✓ 碳 ${tb.carbonDiff.toFixed(2)}t／財務 ${fmtNTD(tb.financialDiff)} (${tb.entryCount} 筆)</span>`;
     }
   }
   if (state.dashboard) {
@@ -259,6 +261,7 @@ function renderLedger() {
   if (!data) return;
   const tb = data.trialBalance;
   const container = document.getElementById('view-ledger');
+  const reversedIds = new Set(data.entries.filter((entry) => entry.reversalOf).map((entry) => entry.reversalOf));
 
   const rowsHtml = data.entries
     .slice(0, 6)
@@ -278,6 +281,8 @@ function renderLedger() {
           <td style="max-width:215px;">
             <div style="font-weight:700;font-size:11.8px;">${e.counterparty}</div>
             <div class="muted" style="font-size:11px;line-height:1.3;">${e.summary}</div>
+            <div class="muted" style="font-size:10px;">批次 ${e.traceability?.batchId || '—'} · ${e.traceability?.facility || '—'}</div>
+            ${e.activity ? `<div class="muted" style="font-size:10px;">係數 ${e.activity.factorVersion || '未記錄'} · ${e.activity.reviewStatus || '展示資料'}</div>` : ''}
           </td>
           <td>
             <div class="entry-pair">
@@ -297,7 +302,8 @@ function renderLedger() {
             <div class="muted" style="font-size:10.5px;">tCO2e</div>
           </td>
           <td class="text-center">
-            <span class="badge emerald">${e.dqr}</span>
+            <span class="badge ${e.reversalOf ? 'rose' : 'emerald'}">${e.status || e.dqr}</span>
+            ${!e.reversalOf && !reversedIds.has(e.id) ? `<button class="btn btn-secondary btn-sm" data-reverse="${e.id}" style="margin-top:4px;">沖銷</button>` : e.reversalOf ? `<div class="muted" style="font-size:10px;">原分錄 ${e.reversalOf}</div>` : ''}
           </td>
         </tr>
       `;
@@ -321,15 +327,22 @@ function renderLedger() {
     )
     .join('');
 
+  const financialRowsHtml = (tb.financialAccounts || [])
+    .map((a) => `<div class="trial-row"><div><strong style="font-size:11.5px;">${a.code}</strong><span style="margin-left:4px;color:#334155;">${a.name}</span></div><div class="num" style="display:flex;gap:10px;"><span>借 ${fmtNTD(a.debit)}</span><span>貸 ${fmtNTD(a.credit)}</span></div></div>`)
+    .join('');
+  const auditRowsHtml = (state.audit?.entries || []).slice(0, 8)
+    .map((event) => `<div class="trial-row"><div><strong>${event.action}</strong> · ${event.erpDocNo || event.entityId}<div class="muted" style="font-size:10px;">${event.timestamp} · ${event.actor}</div></div><span class="muted" title="${event.hash}">rev ${event.revision} · ${event.hash.slice(0, 10)}</span></div>`)
+    .join('') || '<div class="muted">尚無本機操作事件。</div>';
+
   container.innerHTML = `
     <div class="kpi-grid">
       <div class="kpi-card">
         <div class="kpi-top">
           <span class="kpi-label">試算表借貸平衡稽核</span>
-          <span class="badge emerald">IFRS S2 / ISO 稽核軌跡</span>
+          <span class="badge emerald">雙帳平衡檢查</span>
         </div>
-        <div class="kpi-value" style="color:#047857;">✓ 平衡 0.00<span class="kpi-unit">tCO2e 差額</span></div>
-        <div class="kpi-foot"><span>每筆 ERP 單據強制成對借貸過帳</span><span>${tb.entryCount} 筆分錄</span></div>
+        <div class="kpi-value" style="color:${tb.balanced ? '#047857' : '#b91c1c'};">${tb.balanced ? '✓ 平衡' : '⚠ 不平衡'}<span class="kpi-unit">碳 ${tb.carbonDiff.toFixed(2)} t · 財務 ${fmtNTD(tb.financialDiff)}</span></div>
+        <div class="kpi-foot"><span>revision ${data.revision ?? 0} · 原子持久化</span><span>${tb.entryCount} 筆分錄</span></div>
       </div>
       <div class="kpi-card blue">
         <div class="kpi-top"><span class="kpi-label">本期碳帳本借方合計 (Dr.)</span><span class="badge blue">碳資產/成本</span></div>
@@ -343,8 +356,8 @@ function renderLedger() {
       </div>
       <div class="kpi-card amber">
         <div class="kpi-top"><span class="kpi-label">同步對應財務傳票總額</span><span class="badge amber">財碳一體</span></div>
-        <div class="kpi-value">${fmtWan(tb.totalFinDr)}<span class="kpi-unit">TWD</span></div>
-        <div class="kpi-foot"><span>單一真相來源 (Single Source of Truth)</span></div>
+        <div class="kpi-value">${fmtWan(tb.totalFinDr)}<span class="kpi-unit">TWD 借方</span></div>
+        <div class="kpi-foot"><span>貸方 ${fmtWan(tb.totalFinCr)} · 差額 ${fmtNTD(tb.financialDiff)}</span></div>
       </div>
     </div>
 
@@ -412,12 +425,40 @@ function renderLedger() {
               <label class="form-label">對象 / 備註摘要</label>
               <input class="form-input" id="fCounterparty" type="text" value="豐興鋼鐵 EAF 低碳盤元批號 FH-2612Z" required />
             </div>
+            <div class="form-group">
+              <label class="form-label">係數來源</label>
+              <input class="form-input" id="fFactorSource" type="text" value="手動輸入；來源待覆核" maxlength="240" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">係數版本</label>
+              <input class="form-input" id="fFactorVersion" type="text" value="USER-ENTERED-UNVERIFIED" maxlength="80" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">批次 / 工單追溯碼</label>
+              <input class="form-input" id="fBatchId" type="text" value="FH-2612Z" maxlength="100" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">廠區</label>
+              <select class="form-select" id="fFacility" required>
+                <option>岡山一廠</option><option>岡山二廠</option><option>本洲二廠</option><option selected>外部供應商廠區</option>
+              </select>
+            </div>
             <div class="form-group full">
               <button class="btn btn-primary btn-block" type="submit" id="btnPostLedger">
                 ✓ 執行財碳雙式過帳並驗算平衡
               </button>
             </div>
           </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2 class="card-title">財務帳科目試算表 (NTD)</h2><span class="badge blue">雙式借貸</span></div>
+          <div>${financialRowsHtml || '<div class="muted">目前沒有分錄。</div>'}</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2 class="card-title">最近操作稽核軌跡</h2><span class="badge slate">SHA-256 雜湊鏈</span></div>
+          <div>${auditRowsHtml}</div>
         </div>
 
         <div class="card">
@@ -440,18 +481,28 @@ function renderLedger() {
   const fSku = document.getElementById('fSku');
   const fEf = document.getElementById('fEf');
   const fCp = document.getElementById('fCounterparty');
+  const fBatchId = document.getElementById('fBatchId');
+  const fFacility = document.getElementById('fFacility');
+  const fFactorSource = document.getElementById('fFactorSource');
+  const fFactorVersion = document.getElementById('fFactorVersion');
   const updatePreset = () => {
     const dt = fDocType.value;
     const sku = fSku.value;
     if (dt === 'PO') {
       fEf.value = sku === 'SKU-FLANGE-AL6061' ? '2.92' : sku === 'SKU-NUT-S45C' ? '1.12' : '1.16';
       fCp.value = sku === 'SKU-FLANGE-AL6061' ? '歐規 65% 再生鋁圓棒供應商' : '豐興鋼鐵 EAF 低碳盤元批號 FH-2612Z';
+      fBatchId.value = sku === 'SKU-FLANGE-AL6061' ? 'AL-2612Z' : 'FH-2612Z';
+      fFacility.value = '外部供應商廠區';
     } else if (dt === 'WO') {
       fEf.value = sku === 'SKU-FLANGE-AL6061' ? '0.49' : '0.19';
       fCp.value = '岡山二廠智慧產線 (含 40% T-REC 綠電)';
+      fBatchId.value = `WO-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`;
+      fFacility.value = '岡山二廠';
     } else {
       fEf.value = sku === 'SKU-FLANGE-AL6061' ? '3.85' : sku === 'SKU-NUT-S45C' ? '1.48' : '1.58';
       fCp.value = 'Bosch Rexroth AG (德國漢堡港 CBAM 出貨)';
+      fBatchId.value = `SHIP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`;
+      fFacility.value = '岡山一廠';
     }
   };
   fDocType?.addEventListener('change', updatePreset);
@@ -459,20 +510,50 @@ function renderLedger() {
 
   document.getElementById('newLedgerForm')?.addEventListener('submit', async (ev) => {
     ev.preventDefault();
+    const submitButton = document.getElementById('btnPostLedger');
+    if (submitButton.disabled) return;
+    submitButton.disabled = true;
     const docType = fDocType.value;
     const sku = fSku.value;
-    const quantity = Number(document.getElementById('fQty').value) || 25;
-    const unitEmission = Number(fEf.value) || 1.58;
+    const quantity = Number(document.getElementById('fQty').value);
+    const unitEmission = Number(fEf.value);
     const counterparty = fCp.value.trim();
+    const batchId = fBatchId.value.trim();
+    const facility = fFacility.value;
+    const factorSource = fFactorSource.value.trim();
+    const factorVersion = fFactorVersion.value.trim();
     const amountNTD = Math.round(quantity * (sku === 'SKU-FLANGE-AL6061' ? 145000 : 52000));
+    try {
+      const resp = await api('/api/ledger/entries', {
+        method: 'POST',
+        body: JSON.stringify({ docType, sku, quantity, unitEmission, counterparty, amountNTD, batchId, facility, factorSource, factorVersion, idempotencyKey: `UI-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` })
+      });
+      await refreshLedgerAndDashboard();
+      renderLedger();
+      showToast(`✓ ${resp.entry.erpDocNo} 已保存（${resp.entry.carbonEntry.tCO2e} tCO2e）`);
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
 
-    const resp = await api('/api/ledger/entries', {
-      method: 'POST',
-      body: JSON.stringify({ docType, sku, quantity, unitEmission, counterparty, amountNTD })
+  container.querySelectorAll('[data-reverse]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const reason = window.prompt('請輸入沖銷原因：');
+      if (!reason?.trim()) return;
+      try {
+        await api(`/api/ledger/entries/${encodeURIComponent(button.dataset.reverse)}/reverse`, {
+          method: 'POST',
+          body: JSON.stringify({ reason: reason.trim(), idempotencyKey: `REV-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` })
+        });
+        await refreshLedgerAndDashboard();
+        renderLedger();
+        showToast('已新增沖銷分錄，原始分錄與稽核記錄均已保留');
+      } catch (err) {
+        showToast(err.message);
+      }
     });
-    await refreshLedgerAndDashboard();
-    renderLedger();
-    showToast(`✓ 已過帳 ${resp.entry.erpDocNo}（${resp.entry.carbonEntry.tCO2e} tCO2e），試算表借貸平衡！`);
   });
 }
 
@@ -716,14 +797,14 @@ function renderCopilot() {
         <div class="agent-step">
           <div class="agent-step-head">
             <span class="agent-step-name">✓ ${st.agent}</span>
-            <span class="agent-step-time">${st.durationMs} ms · VERIFIED</span>
+            <span class="agent-step-time">原型展示流程</span>
           </div>
           <p class="agent-step-text">${st.output}</p>
         </div>
       `
         )
         .join('')
-    : '<div class="muted">點擊左側「啟動多代理人 AI 解析」即可觀看 4-Agent 推理軌跡。</div>';
+    : '<div class="muted">選擇一份預建展示憑證，或貼上文字進行規則檢查。</div>';
 
   container.innerHTML = `
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:10px;margin-bottom:13px;align-items:stretch;">
@@ -731,7 +812,7 @@ function renderCopilot() {
       <button class="sku-tab ${state.copilotCustomMode ? 'active' : ''}" id="btnCustomDocMode" style="min-width:130px;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;">
         <span style="font-size:16px;color:#059669;">＋</span>
         <span style="font-weight:800;font-size:12.5px;margin-top:2px;">自訂貼上憑證</span>
-        <span class="muted" style="font-size:10.5px;">支援即時解析</span>
+        <span class="muted" style="font-size:10.5px;">規則檢查（需人工覆核）</span>
       </button>
     </div>
 
@@ -739,10 +820,10 @@ function renderCopilot() {
       <div class="card" style="display:flex;flex-direction:column;gap:10px;">
         <div class="card-header" style="margin-bottom:2px;">
           <div>
-            <h2 class="card-title">原始企業憑證內容 (OCR / 文字貼上)</h2>
-            <div class="card-sub">${state.copilotCustomMode ? '可自由輸入電費度數 (kWh)、鋼材公噸數或柴油公升數' : `檔案：${activeSample?.filename || ''} · 供應商：${activeSample?.vendor || ''}`}</div>
+            <h2 class="card-title">憑證展示資料或文字輸入</h2>
+            <div class="card-sub">${state.copilotCustomMode ? '一次輸入一種活動：電力 (kWh)、金屬 (公噸) 或柴油 (公升)' : `預建展示：${activeSample?.filename || ''} · ${activeSample?.vendor || ''}`}</div>
           </div>
-          <span class="badge blue">AI Ready</span>
+          <span class="badge blue">Prototype</span>
         </div>
 
         <textarea id="copilotTextarea" class="form-textarea" rows="13">${
@@ -753,23 +834,23 @@ function renderCopilot() {
 
         <div style="display:flex;gap:8px;">
           <button class="btn btn-primary" style="flex:1;" id="btnRunCopilot">
-            ✦ 啟動 4-Agent 多代理人 AI 解析與係數匹配
+            ✦ 分析範例或檢查自訂文字
           </button>
         </div>
 
         <div style="background:#f8fafc;border:1px solid var(--border);border-radius:9px;padding:10px 12px;font-size:11.5px;color:#475569;">
-          <strong style="color:#0f172a;">AI 減工效益實證：</strong>
-          傳統人工辨識紙本電費單、英文 MTC 材質證明與查找排放係數平均需耗時 1,280 小時/年；透過本多代理人工作台自動化擷取與稽核，年盤查工時大幅縮減至 <strong>192 小時（-85.0%）</strong>，年省人力與查證成本 <strong>NT$186 萬</strong>。
+          <strong style="color:#0f172a;">原型限制：</strong>
+          預建憑證是展示資料；自訂文字僅由規則擷取活動量並套用固定係數，不含 OCR、AI 推論或正式法規係數查詢。結果需人工核對，不能當作盤查或申報依據。
         </div>
       </div>
 
       <div class="card">
         <div class="card-header" style="margin-bottom:9px;">
           <div>
-            <h2 class="card-title">多代理人推理軌跡與結構化查證報告</h2>
-            <div class="card-sub">全自動完成活動數據擷取、RAG 係數匹配、ISO 14064 DQR 評等與雙式分錄生成</div>
+            <h2 class="card-title">分析流程與結構化結果</h2>
+            <div class="card-sub">範例是預先建置資料；自訂文字使用原型規則，不代表 RAG、ISO 查證或 DQR 評等</div>
           </div>
-          ${res ? `<span class="badge emerald">信心分數 ${res.confidence}% · DQR ${res.dqrScore}</span>` : ''}
+          ${res ? `<span class="badge ${res.requiresHumanReview ? 'amber' : 'emerald'}">${res.requiresHumanReview ? '待人工覆核' : '展示憑證分析'}</span>` : ''}
         </div>
 
         ${
@@ -790,11 +871,16 @@ function renderCopilot() {
             </div>
             <div class="kpi-card amber" style="padding:9px 11px;">
               <div class="kpi-label" style="font-size:11px;">數據品質評等</div>
-              <div class="kpi-value" style="font-size:17px;">DQR ${res.dqrScore}<span class="kpi-unit">A+級</span></div>
+              <div class="kpi-value" style="font-size:17px;">${res.dqrScore ? `DQR ${res.dqrScore}` : '未評等'}<span class="kpi-unit">${res.dqrGrade || ''}</span></div>
             </div>
           </div>
 
           <div class="agent-steps">${stepsHtml}</div>
+
+          <div style="margin-top:9px;padding:9px 11px;border:1px solid ${res.requiresHumanReview ? '#fbbf24' : '#cbd5e1'};border-radius:8px;background:${res.requiresHumanReview ? '#fffbeb' : '#f8fafc'};font-size:11.5px;color:#334155;">
+            <strong>結果限制：</strong>${res.disclosure || '展示用預先建置資料。'}
+            <div style="margin-top:4px;">係數版本：${res.factorVersion || 'seed-demo'} · 來源：${res.factorSource || '展示資料'}${res.factorAnnouncedOn ? ` · 公告日：${res.factorAnnouncedOn}` : ''}${res.factorValidFrom ? ` · 適用期間：${res.factorValidFrom} 至 ${res.factorValidTo}` : ''}${res.factorReviewStatus ? ` · 狀態：${res.factorReviewStatus}` : ''}${res.factorSourceUrl ? ` · <a href="${res.factorSourceUrl}" target="_blank" rel="noreferrer">來源連結</a>` : ''}</div>
+          </div>
 
           <div class="draft-box">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
@@ -811,8 +897,8 @@ function renderCopilot() {
                   連動財務：借 ${res.debitFinAcc} / 貸 ${res.creditFinAcc}（${fmtNTD(res.amountNTD)}）
                 </div>
               </div>
-              <button class="btn btn-primary" id="btnApproveCopilot">
-                ✓ 一鍵核准過帳至碳帳本
+              <button class="btn btn-primary" id="btnApproveCopilot" ${res.requiresHumanReview ? 'disabled title="自訂規則解析需人工覆核後才可過帳"' : ''}>
+                ${res.requiresHumanReview ? '需人工覆核後才能過帳' : '✓ 核准展示憑證至帳本'}
               </button>
             </div>
           </div>
@@ -845,22 +931,30 @@ function renderCopilot() {
     const payload = state.copilotCustomMode
       ? { customText: raw, customTitle: '自訂貼上憑證即時解析' }
       : { sampleId: state.selectedSampleId };
-    state.copilotResult = await api('/api/copilot/analyze', {
-      method: 'POST',
-      body: JSON.stringify(payload)
-    });
-    renderCopilot();
-    showToast(`✦ AI 4-Agent 解析完成：${state.copilotResult.calculatedTCO2e} tCO2e（信心 ${state.copilotResult.confidence}%）`);
+    try {
+      state.copilotResult = await api('/api/copilot/analyze', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      renderCopilot();
+      showToast(`原型規則解析完成：${state.copilotResult.calculatedTCO2e} tCO2e；請核對係數與來源`);
+    } catch (err) {
+      showToast(err.message);
+    }
   });
 
   document.getElementById('btnApproveCopilot')?.addEventListener('click', async () => {
     if (!state.copilotResult) return;
-    const posted = await api('/api/copilot/approve', {
-      method: 'POST',
-      body: JSON.stringify(state.copilotResult)
-    });
-    await refreshLedgerAndDashboard();
-    showToast(`✓ 已核准寫入雙式碳帳本 ${posted.entry.id}（${posted.entry.carbonEntry.tCO2e} tCO2e），帳本維持 0.00 借貸平衡！`);
+    try {
+      const posted = await api('/api/copilot/approve', {
+        method: 'POST',
+        body: JSON.stringify({ analysisId: state.copilotResult.analysisId })
+      });
+      await refreshLedgerAndDashboard();
+      showToast(`✓ 伺服器重算後寫入帳本 ${posted.entry.id}（${posted.entry.carbonEntry.tCO2e} tCO2e）`);
+    } catch (err) {
+      showToast(err.message);
+    }
   });
 }
 
@@ -958,6 +1052,11 @@ function renderMrp() {
           <div class="slider-ticks"><span>0% 市電</span><span>30% 中期</span><span>60% RE 標竿</span></div>
         </div>
       </div>
+    </div>
+
+    <div style="margin:0 0 10px;padding:9px 12px;border:1px solid #fbbf24;border-radius:8px;background:#fffbeb;color:#78350f;font-size:11.5px;">
+      <strong>${m.modelDisclosure?.title || '展示情境模型'}</strong>：${m.modelDisclosure?.description || '結果為原型展示假設。'}
+      <div style="margin-top:4px;">係數版本與狀態：${(m.modelDisclosure?.factorSources || []).map((factor) => `${factor.version}（${factor.reviewStatus}）`).join('、') || Object.values(m.modelDisclosure?.factorVersions || {}).join('、')}。</div>
     </div>
 
     <div class="kpi-grid" style="margin-bottom:10px;">
@@ -1105,6 +1204,9 @@ function renderTaiwanFee() {
       `;
     })
     .join('');
+  const referenceRowsHtml = (state.referenceData?.regulations || [])
+    .map((reference) => `<div class="trial-row"><div><strong>${reference.name}</strong><div class="muted" style="font-size:10px;">公告 ${reference.announcedOn || '未記錄'} · 生效 ${reference.effectiveFrom || '待確認'} · ${reference.reviewStatus}</div></div><a href="${reference.sourceUrl}" target="_blank" rel="noreferrer">官方來源</a></div>`)
+    .join('');
 
   container.innerHTML = `
     <div class="card" style="margin-bottom:12px;padding:12px 15px;">
@@ -1143,6 +1245,11 @@ function renderTaiwanFee() {
 
     <div class="kpi-grid cols-3" style="margin-bottom:13px;">
       ${tierCardsHtml}
+    </div>
+
+    <div class="card" style="margin-bottom:13px;">
+      <div class="card-header"><h2 class="card-title">法規參考版本</h2><span class="badge amber">待人工覆核</span></div>
+      <div>${referenceRowsHtml || '<div class="muted">參考資料載入中。</div>'}</div>
     </div>
 
     <div class="grid-2" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);">
@@ -1254,9 +1361,10 @@ function switchView(viewId) {
 }
 
 async function refreshLedgerAndDashboard() {
-  const [dash, led] = await Promise.all([api('/api/dashboard'), api('/api/ledger')]);
+  const [dash, led, audit] = await Promise.all([api('/api/dashboard'), api('/api/ledger'), api('/api/audit?limit=100')]);
   state.dashboard = dash;
   state.ledger = led;
+  state.audit = audit;
   updateTopbarFromState();
 }
 
@@ -1272,9 +1380,11 @@ async function init() {
     btn.addEventListener('click', () => switchView(btn.dataset.view));
   });
 
-  const [dash, led, bom, samplesRes, copilotRes, mrpRes, twFeeRes] = await Promise.all([
+  const [dash, led, audit, referenceData, bom, samplesRes, copilotRes, mrpRes, twFeeRes] = await Promise.all([
     api('/api/dashboard'),
     api('/api/ledger'),
+    api('/api/audit?limit=100'),
+    api('/api/reference-data'),
     api('/api/bom'),
     api('/api/copilot/samples'),
     api('/api/copilot/analyze', {
@@ -1293,6 +1403,8 @@ async function init() {
 
   state.dashboard = dash;
   state.ledger = led;
+  state.audit = audit;
+  state.referenceData = referenceData;
   state.bom = bom;
   state.copilotSamples = samplesRes.samples;
   state.copilotResult = copilotRes;

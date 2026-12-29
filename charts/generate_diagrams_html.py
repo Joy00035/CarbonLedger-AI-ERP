@@ -10,7 +10,8 @@ from pathlib import Path
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
-OUT_DIR = Path(r"d:\e化系統\assets\diagrams")
+ROOT_DIR = Path(__file__).resolve().parents[1]
+OUT_DIR = ROOT_DIR / "assets" / "diagrams"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 COMMON_CSS = """

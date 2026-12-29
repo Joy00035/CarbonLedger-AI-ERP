@@ -3,7 +3,7 @@
 r"""
 CarbonLedger AI-ERP — Independent Mathematical, Financial, Regulatory & Deliverable Compliance Auditor
 Author: compliance-auditor (Swarm Independent QA)
-Scope: Read-only audit of workspace files; outputs reports only under d:\e化系統\validation\.
+Scope: Read-only audit of workspace files; outputs reports under this project’s validation/ directory.
 
 Usage:
     python verify_math_and_compliance.py --math-only
@@ -29,7 +29,7 @@ import xml.etree.ElementTree as ET
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
-ROOT = Path(r"d:\e化系統")
+ROOT = Path(__file__).resolve().parents[1]
 VALIDATION_DIR = ROOT / "validation"
 ASSETS_DIAGRAMS = ROOT / "assets" / "diagrams"
 ASSETS_SCREENSHOTS = ROOT / "assets" / "screenshots"
@@ -1193,7 +1193,7 @@ def write_audit_markdown(math_res: Dict[str, Any], comp_res: Optional[Dict[str, 
     lines.append("# CarbonLedger AI-ERP 獨立數學模型、法規公式與交付物合規稽核報告")
     lines.append("")
     lines.append(f"- 稽核時間：`{math_res['timestamp']}`")
-    lines.append(f"- 稽核腳本：`d:\\e化系統\\validation\\verify_math_and_compliance.py`")
+    lines.append(f"- 稽核腳本：`{Path(__file__).resolve()}`")
     lines.append("")
 
     # 1. Executive Summary

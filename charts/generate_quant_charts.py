@@ -12,7 +12,8 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 from scipy.interpolate import PchipInterpolator
 
-OUT_DIR = Path(r"d:\e化系統\assets\diagrams")
+ROOT_DIR = Path(__file__).resolve().parents[1]
+OUT_DIR = ROOT_DIR / "assets" / "diagrams"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 NAVY = "#0F2C59"

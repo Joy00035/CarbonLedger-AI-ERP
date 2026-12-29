@@ -3,12 +3,11 @@ CarbonLedger AI-ERP — Automated End-to-End Verification & High-Res Screenshot 
 Runs server.js on localhost:3721, validates 0 console/network errors, tests live
 interactive workflows (ledger posting, BOM switching, AI copilot analyze & approve,
 Green-MRP sliders & CBAM export, Taiwan Carbon Fee calculator), and captures 6 clean
-1440x900 (2x retina) screenshots into d:\e化系統\assets\screenshots\.
+1440x900 (2x retina) screenshots into the project's assets/screenshots/ folder.
 """
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -20,9 +19,6 @@ from playwright.sync_api import sync_playwright
 APP_DIR = Path(__file__).resolve().parent
 ROOT_DIR = APP_DIR.parent
 OUT_DIR = ROOT_DIR / "assets" / "screenshots"
-BRAIN_SS_PATH = Path(
-    r"C:\Users\eqrqt\.gemini\antigravity\brain\9396a619-6e59-42da-a2dd-5c07a595eac0\ss01_dashboard.png"
-)
 PORT = 3721
 BASE_URL = f"http://127.0.0.1:{PORT}"
 
@@ -43,7 +39,6 @@ def wait_for_server(timeout_sec: float = 12.0) -> dict:
 
 def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    BRAIN_SS_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     env = os.environ.copy()
     env["PORT"] = str(PORT)
@@ -107,8 +102,7 @@ def main() -> int:
             page.wait_for_timeout(350)
             ss01 = OUT_DIR / "ss01_dashboard.png"
             page.screenshot(path=str(ss01), full_page=False)
-            shutil.copy2(ss01, BRAIN_SS_PATH)
-            checks.append("Captured ss01_dashboard.png (1440x900 @2x) + copied to brain dir")
+            checks.append("Captured ss01_dashboard.png (1440x900 @2x)")
 
             # 2. Double-Entry Carbon Ledger + Live Posting Test (ss02_carbon_ledger.png)
             page.click('.nav-item[data-view="ledger"]')

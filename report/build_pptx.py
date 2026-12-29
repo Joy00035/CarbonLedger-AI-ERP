@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 CarbonLedger AI-ERP — 2027 E化系統創意應用競賽決賽簡報產生器 (15頁 16:9 寬螢幕)
-產出檔案: d:\\e化系統\\deliverables\\決賽簡報_CarbonLedger_AI-ERP.pptx
+產出檔案: 專案根目錄 / deliverables / 決賽簡報_CarbonLedger_AI-ERP.pptx
 
 設計規範:
 - 尺寸: 16:9 寬螢幕 (13.333 x 7.5 in)
@@ -143,7 +143,7 @@ METRICS = {
 # ==============================================================================
 # 2. 路徑與色票常數
 # ==============================================================================
-ROOT_DIR = Path(r"d:\e化系統")
+ROOT_DIR = Path(__file__).resolve().parents[1]
 DIAG_DIR = ROOT_DIR / "assets" / "diagrams"
 SHOT_DIR = ROOT_DIR / "assets" / "screenshots"
 OUT_PATH = ROOT_DIR / "deliverables" / "決賽簡報_CarbonLedger_AI-ERP.pptx"
