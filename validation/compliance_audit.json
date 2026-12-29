@@ -60,7 +60,7 @@
       {
         "file": "ss01_dashboard.png",
         "exists": true,
-        "size_kb": 674.9,
+        "size_kb": 648.3,
         "dimensions": "2880x1800",
         "is_blank": false,
         "ok": true,
@@ -69,7 +69,7 @@
       {
         "file": "ss02_carbon_ledger.png",
         "exists": true,
-        "size_kb": 811.9,
+        "size_kb": 860.1,
         "dimensions": "2880x1800",
         "is_blank": false,
         "ok": true,
@@ -78,7 +78,7 @@
       {
         "file": "ss03_bom_pcf.png",
         "exists": true,
-        "size_kb": 717.1,
+        "size_kb": 713.2,
         "dimensions": "2880x1800",
         "is_blank": false,
         "ok": true,
@@ -87,7 +87,7 @@
       {
         "file": "ss04_ai_copilot.png",
         "exists": true,
-        "size_kb": 657.8,
+        "size_kb": 634.1,
         "dimensions": "2880x1800",
         "is_blank": false,
         "ok": true,
@@ -96,7 +96,7 @@
       {
         "file": "ss05_green_mrp.png",
         "exists": true,
-        "size_kb": 690.5,
+        "size_kb": 640.2,
         "dimensions": "2880x1800",
         "is_blank": false,
         "ok": true,
@@ -105,7 +105,7 @@
       {
         "file": "ss06_taiwan_carbon_fee.png",
         "exists": true,
-        "size_kb": 642.2,
+        "size_kb": 634.4,
         "dimensions": "2880x1800",
         "is_blank": false,
         "ok": true,
@@ -115,9 +115,9 @@
     "all_present_and_valid": true
   },
   "docx": {
-    "path": "d:\\e化系統\\deliverables\\碳鏈智造隊_CarbonLedger_AI-ERP.docx",
+    "path": "碳鏈智造隊_CarbonLedger_AI-ERP.docx",
     "exists": true,
-    "ok": true,
+    "ok": false,
     "sections": [
       {
         "section": 1,
@@ -182,7 +182,7 @@
       "ok": true
     },
     "abstract_check": {
-      "char_count": 309,
+      "char_count": 306,
       "recommended_range": "200-350 chars",
       "len_ok": true,
       "keywords_line": "關鍵字：雙式碳帳本、綠色 ERP、多代理人 AI、歐盟碳邊境調整機制、產品碳足跡",
@@ -283,7 +283,12 @@
       "word/media/image8.png",
       "word/media/image9.png"
     ],
-    "placeholders_found": [],
+    "placeholders_found": [
+      {
+        "pattern": "[［\\[]\\s*請",
+        "count": 3
+      }
+    ],
     "canonical_numbers_present": {
       "5194.98_or_5195": true,
       "roi_252.3": true,
@@ -296,24 +301,43 @@
     },
     "stale_number_hits": [],
     "word_com_pages": 29,
-    "issues": []
+    "issues": [
+      "封面待填：學校系所、指導教師、團隊成員",
+      "Forbidden placeholder found: [［\\[]\\s*請 (3x)"
+    ],
+    "missing_cover_fields": [
+      "學校系所",
+      "指導教師",
+      "團隊成員"
+    ]
   },
   "pdf": {
-    "path": "d:\\e化系統\\deliverables\\碳鏈智造隊_CarbonLedger_AI-ERP.pdf",
+    "path": "碳鏈智造隊_CarbonLedger_AI-ERP.pdf",
     "exists": true,
-    "ok": true,
+    "ok": false,
     "pages": 29,
     "matches_docx_pages": true,
-    "anonymity_metadata": {},
-    "placeholders_found": [],
+    "placeholders_found": [
+      {
+        "pattern": "[［\\[]\\s*請",
+        "count": 3
+      }
+    ],
     "stale_number_hits": [],
-    "issues": [],
+    "issues": [
+      "Forbidden placeholder in PDF: [［\\[]\\s*請 (3x)"
+    ],
     "metadata": {
       "author": ""
+    },
+    "text_comparison": {
+      "matches": true,
+      "docx_chars": 33999,
+      "pdf_chars": 33999
     }
   },
   "pptx": {
-    "path": "d:\\e化系統\\deliverables\\決賽簡報_CarbonLedger_AI-ERP.pptx",
+    "path": "決賽簡報_CarbonLedger_AI-ERP.pptx",
     "exists": true,
     "ok": true,
     "slide_count": 15,
@@ -331,5 +355,5 @@
     ],
     "stale_hits": []
   },
-  "overall_pass": true
+  "overall_pass": false
 }

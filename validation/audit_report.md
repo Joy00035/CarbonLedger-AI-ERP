@@ -1,7 +1,9 @@
 # CarbonLedger AI-ERP 獨立數學模型、法規公式與交付物合規稽核報告
 
-- 稽核時間：`2026-12-28T16:52:46`
-- 稽核腳本：`d:\e化系統\validation\verify_math_and_compliance.py`
+> **檢查未通過，請勿直接投稿。** 請查看第 3 節，封面資料須由團隊核對。
+
+- 稽核時間：`2026-12-29T18:59:00`
+- 稽核腳本：`validation/verify_math_and_compliance.py`
 
 ## 1. 核心數學與法規驗算總結（統一精確數值基準表）
 
@@ -71,35 +73,40 @@
 | 架構分析圖 | fig04_erd_data_model.png | True | 3480x2260 | 678.8 | PASS |
 | 架構分析圖 | fig05_pareto_optimization.png | True | 4620x2160 | 901.4 | PASS |
 | 架構分析圖 | fig06_cbam_sensitivity_roi.png | True | 4620x2160 | 909.6 | PASS |
-| 系統截圖 | ss01_dashboard.png | True | 2880x1800 | 674.9 | PASS |
-| 系統截圖 | ss02_carbon_ledger.png | True | 2880x1800 | 811.9 | PASS |
-| 系統截圖 | ss03_bom_pcf.png | True | 2880x1800 | 717.1 | PASS |
-| 系統截圖 | ss04_ai_copilot.png | True | 2880x1800 | 657.8 | PASS |
-| 系統截圖 | ss05_green_mrp.png | True | 2880x1800 | 690.5 | PASS |
-| 系統截圖 | ss06_taiwan_carbon_fee.png | True | 2880x1800 | 642.2 | PASS |
+| 系統截圖 | ss01_dashboard.png | True | 2880x1800 | 648.3 | PASS |
+| 系統截圖 | ss02_carbon_ledger.png | True | 2880x1800 | 860.1 | PASS |
+| 系統截圖 | ss03_bom_pcf.png | True | 2880x1800 | 713.2 | PASS |
+| 系統截圖 | ss04_ai_copilot.png | True | 2880x1800 | 634.1 | PASS |
+| 系統截圖 | ss05_green_mrp.png | True | 2880x1800 | 640.2 | PASS |
+| 系統截圖 | ss06_taiwan_carbon_fee.png | True | 2880x1800 | 634.4 | PASS |
 
-### 3.2 初賽 Word 檔（`.docx`）合規檢查 — `PASS`
-- 檔案：`d:\e化系統\deliverables\碳鏈智造隊_CarbonLedger_AI-ERP.docx`
+### 3.2 初賽 Word 檔（`.docx`）合規檢查 — `FAIL`
+- 檔案：`碳鏈智造隊_CarbonLedger_AI-ERP.docx`
 - Word COM 精確總頁數：`29` 頁（規範：≤ 30 頁）
-- 內嵌圖片數量：`12` 張（規範：≥ 12 張）
+- 內嵌圖片數量：`12` 張（專案預期至少 12 張）
 - 區段版面配置與三段頁碼：`section_numbering_ok=True`；`[{"section": 1, "width_cm": 21.001, "height_cm": 29.7, "a4_portrait_ok": true, "margins_cm": {"top": 2.0, "bottom": 2.0, "left": 2.0, "right": 2.0}, "margins_2cm_ok": true, "pgNumFmt": null, "pgNumStart": null}, {"section": 2, "width_cm": 21.001, "height_cm": 29.7, "a4_portrait_ok": true, "margins_cm": {"top": 2.0, "bottom": 2.0, "left": 2.0, "right": 2.0}, "margins_2cm_ok": true, "pgNumFmt": "lowerRoman", "pgNumStart": "1"}, {"section": 3, "width_cm": 21.001, "height_cm": 29.7, "a4_portrait_ok": true, "margins_cm": {"top": 2.0, "bottom": 2.0, "left": 2.0, "right": 2.0}, "margins_2cm_ok": true, "pgNumFmt": null, "pgNumStart": "1"}]`
 - 官方 7 大章節＋第 5 章 4 次標題檢查：`{"h1_found": ["一、背景介紹", "二、問題描述（痛點、As-Is Process）", "三、解決方案（To-Be Process）", "四、創意描述", "五、功能簡介", "六、預期成果（成效）", "七、結語", "參考文獻"], "missing_h1": [], "ch5_h2_missing": [], "ok": true}`
-- 摘要字數與關鍵字檢查：`{"char_count": 309, "recommended_range": "200-350 chars", "len_ok": true, "keywords_line": "關鍵字：雙式碳帳本、綠色 ERP、多代理人 AI、歐盟碳邊境調整機制、產品碳足跡", "keywords_dunhao_ok": true}`
+- 摘要字數與關鍵字檢查：`{"char_count": 306, "recommended_range": "200-350 chars", "len_ok": true, "keywords_line": "關鍵字：雙式碳帳本、綠色 ERP、多代理人 AI、歐盟碳邊境調整機制、產品碳足跡", "keywords_dunhao_ok": true}`
 - 字型、行距、左右對齊與首行縮排：`{"styles_summary": {"Normal": {"styleId": "a1", "fonts": {"ascii": "Times New Roman", "eastAsia": "標楷體", "hAnsi": "Times New Roman", "cs": "Times New Roman"}, "size_pt": 12.0, "line_spacing": 1.15, "bold": false}, "Heading1": {"styleId": "1", "fonts": {"ascii": "Times New Roman", "eastAsia": "標楷體", "hAnsi": "Times New Roman", "cs": "Times New Roman"}, "size_pt": 16.0, "line_spacing": 1.15, "bold": true}, "Heading2": {"styleId": "21", "fonts": {"ascii": "Times New Roman", "eastAsia": "標楷體", "hAnsi": "Times New Roman", "cs": "Times New Roman"}, "size_pt": 14.0, "line_spacing": 1.15, "bold": true}, "Heading3": {"styleId": "31", "fonts": {"ascii": "Times New Roman", "eastAsia": "標楷體", "hAnsi": "Times New Roman", "cs": "Times New Roman"}, "size_pt": 12.0, "line_spacing": 1.15, "bold": true}}, "body_east_asia_fonts_seen": [], "body_ascii_fonts_seen": [], "body_sizes_pt_seen": [9.5, 10.5, 11.0, 18.0], "body_line_spacings_seen": [1.08, 1.1, 1.2, 1.3], "body_prose_sampled": 84, "body_justified_ratio": 0.74, "body_first_line_indent_ratio": 0.55, "east_asia_dfkai_ok": true, "ascii_tnr_ok": true, "size_12pt_ok": true, "line_spacing_115_ok": true}`
 - APA7 參考文獻檢查（無編號/1.27cm/雙倍行距/URL無句點）：`{"entry_count": 23, "numbered_violations": 0, "url_trailing_dot_violations": 0, "hanging_1_27cm_count": 23, "double_spaced_2x_count": 23}`
 - 關鍵精算數值存在檢查：`{"5194.98_or_5195": true, "roi_252.3": true, "npv_837": true, "payback_7.15_or_7.2": true, "tw_fee_210_70_35": true, "tw_fee_hcl_64_32": true, "ef_0474": true, "ef_0466": true}`
-- 殘留佔位符：`[]`；舊版未對齊數字：`[]`
+- 殘留佔位符：`[{'pattern': '[［\\[]\\s*請', 'count': 3}]`；舊版未對齊數字：`[]`
+- 發現問題：
+  - ❌ 封面待填：學校系所、指導教師、團隊成員
+  - ❌ Forbidden placeholder found: [［\[]\s*請 (3x)
 
-### 3.3 初賽 PDF 檔（`.pdf`）一致性檢查 — `PASS`
-- 檔案：`d:\e化系統\deliverables\碳鏈智造隊_CarbonLedger_AI-ERP.pdf`
+### 3.3 初賽 PDF 檔（`.pdf`）一致性檢查 — `FAIL`
+- 檔案：`碳鏈智造隊_CarbonLedger_AI-ERP.pdf`
 - PDF 總頁數：`29` 頁；與 DOCX 頁數完全一致：`True`
-- PDF 盲審 Metadata 檢查：`{}`
-- 殘留佔位符：`[]`；舊版未對齊數字：`[]`
+- Word 與 PDF 正規化文字比對（不含圖片）：`{"matches": true, "docx_chars": 33999, "pdf_chars": 33999}`
+- 殘留佔位符：`[{'pattern': '[［\\[]\\s*請', 'count': 3}]`；舊版未對齊數字：`[]`
+- 發現問題：
+  - ❌ Forbidden placeholder in PDF: [［\[]\s*請 (3x)
 
 ### 3.4 決賽簡報（`.pptx`）檢查 — `PASS`
-- 檔案：`d:\e化系統\deliverables\決賽簡報_CarbonLedger_AI-ERP.pptx`
+- 檔案：`決賽簡報_CarbonLedger_AI-ERP.pptx`
 - 投影片頁數：`15` 頁；含講者備忘稿頁數：`15` 頁；內嵌媒體數：`11`
 - 殘留佔位符：`[]`；舊版未對齊數字：`[]`
 
 ### 3.5 全工作區舊數字殘留掃描 — `PASS`
-- ✅ 全工作區（app/、charts/、report/、specs/、deliverables/）零舊版未對齊數字（3,120 / 247.5% 等）殘留！
+- ✅ 已掃描範圍（app/、charts/、deliverables/）零舊版未對齊數字（3,120 / 247.5% 等）殘留！

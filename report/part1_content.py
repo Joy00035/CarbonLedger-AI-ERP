@@ -32,6 +32,7 @@ part1_content.py
 """
 
 from __future__ import annotations
+from pathlib import Path
 
 # ------------------------------------------------------------------------------
 # 全隊統一精確數值基準表（100% 對齊 compliance-auditor #12 與 researcher #11）
@@ -81,7 +82,7 @@ METRICS = {
     "irr_pct": "158.2%",
 }
 
-DIAGRAM_DIR = "d:/e化系統/assets/diagrams"
+DIAGRAM_DIR = Path(__file__).resolve().parents[1] / "assets" / "diagrams"
 
 # ------------------------------------------------------------------------------
 # 封面資訊（cover）— 100% 對齊《競賽投稿範本_2027.docx》官方 4 列資訊表（Section 1，無頁碼）
@@ -125,7 +126,7 @@ ABSTRACT_PARAGRAPHS = [
     (
         "本研究提出 **CarbonLedger AI-ERP**，整合交易級雙式碳帳本、多階 BOM 動態產品碳足跡與碳調整毛利、"
         "防幻覺多代理人 AI 憑證解析與 DQR 評等，及綠色 MRP 帕累托最佳化與雙法規沙盒。"
-        f"經全端原型與模擬個案「銳鋒精密工業」實證，盤查人時降 {METRICS['hours_reduction_pct']}（1,280 降至 192 小時），"
+        f"以「銳鋒精密工業」模擬個案估算，盤查人時預期降 {METRICS['hours_reduction_pct']}（1,280 降至 192 小時），"
         f"年避超額碳排 {METRICS['cbam_avoided_tco2e']} tCO2e（-{METRICS['cbam_total_reduction_pct']}），"
         f"三年期 ROI 達 {METRICS['roi_3yr_pct']}、NPV NT${METRICS['npv_6pct_wan']} 萬、回收期 {METRICS['payback_months']} 個月。"
     ),
@@ -316,7 +317,7 @@ CH2_BLOCKS = [
             f"依 ISO 14064-1:2018 與 GHG Protocol（ISO, 2018b; WRI & WBCSD, 2011）建立之 2026 年度盤查基線顯示，"
             f"銳鋒精密全廠總排放量為 **{METRICS['total_ghg']} tCO2e**：包含**範疇一（Scope 1）{METRICS['scope1']} tCO2e（6.8%）**"
             "（熱處理天然氣、堆高機柴油與冷媒逸散）；**範疇二（Scope 2）{scope2} tCO2e（22.3%）**"
-            "（外購電力約 987.3 萬度，全案統一鎖定 113 年度係數 0.474 kgCO2e/kWh 核算，系統另支援 114 年度產業分流係數 0.466 動態切換）；"
+            "（外購電力約 987.3 萬度，全案統一鎖定 113 年度係數 0.474 kgCO2e/kWh 核算，另列 114 年度產業係數 0.466 供敏感度比較）；"
             f"以及高達 **{METRICS['scope3']} tCO2e（70.9%）之範疇三（Scope 3）**（外購鋼鐵線材、6061 鋁錠與委外表面處理隱含碳排）。"
             f"雖單廠範疇一加二為 **{METRICS['scope12']} tCO2e**（未達台灣碳費 2.5 萬公噸起徵門檻；本系統另於第六章納入年排 **{METRICS['group_ghg_scenario']} tCO2e** 之大型母集團情境驗證台灣碳費三級費率），"
             "然因 42.0% 產量直銷歐盟且屬 CBAM 首波納管稅則，正首當其衝承受跨境碳定價壓力。三支代表性 CBAM 納管 SKU 之規格與三軌碳排基準詳見**表 2-1**。"

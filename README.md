@@ -1,13 +1,37 @@
 # CarbonLedger AI-ERP
 
-> **2027 E化系統創意應用競賽（中華企業資源規劃學會 CERPS 主辦）參賽作品**  
+> **2027 E化系統創意應用競賽參賽作品**
 > **以雙式碳帳本與多代理人 AI 驅動之製造業即時綠色 e 化決策平台**
+
+## 送件狀態
+
+[競賽公告](https://www.cerps.org.tw/zh-TW/article/seminar/ecomp2027) 的初賽截止日為 **2026-12-31**。依 [投稿範本](https://docs.google.com/document/d/1r1VOI_E0k9gY3uBJ_yMJ7sbvWFPwIydC/edit) 填寫所有作者資料，組長列第一位。`deliverables/` 保留無個資草稿，**不可直接投稿**。請先核實隊伍名稱「碳鏈智造隊」與作品名稱，並檢查[規格清單](specs/competition_rules.md)。
+
+### 建立本機送件版本
+
+在 Windows 安裝桌面版 Word、標楷體與 Python 3.12，於專案根目錄執行。只有初次設定需要複製範本。
+
+```powershell
+python -m pip install python-docx pywin32 pypdf Pillow python-pptx
+if (-not (Test-Path report/team.local.json)) {
+    Copy-Item report/team.example.json report/team.local.json
+}
+```
+
+在 `report/team.local.json` 填入 `school_dept`、`advisor` 與 `members`。成員用陣列列出 3 至 6 名在學學生，組長排第一。跨校時請核對校系與成員對應。此設定、含個資的輸出與本機驗證報告均已加入 Git 忽略清單。
+
+```powershell
+python report/build_docx.py --team report/team.local.json
+python validation/verify_math_and_compliance.py --full --submission-dir submission-local --output-dir validation/local
+```
+
+請檢查 `validation/local/audit_report.md`，再逐頁覆核 `submission-local/` 的 Word 和 PDF。文字比對以本專案的 Word 匯出版型為基礎，無法驗證圖片、引註真偽或參賽資格。直接跑 `--full` 預設檢查公開草稿，會因封面未填而回傳非零結束碼。無 `--team` 的建置會更新公開草稿。
 
 ## 專案結構
 
-- `deliverables/`：初賽與決賽正式交付物
-  - `碳鏈智造隊_CarbonLedger_AI-ERP.docx`（29 頁，完全對齊 2027 官方投稿範本）
-  - `碳鏈智造隊_CarbonLedger_AI-ERP.pdf`（與 Word 100% 同步匯出）
+- `deliverables/`：初賽草稿與決賽演練材料
+  - `碳鏈智造隊_CarbonLedger_AI-ERP.docx`（29 頁，封面待填）
+  - `碳鏈智造隊_CarbonLedger_AI-ERP.pdf`（同版 Word 匯出，封面待填）
   - `決賽簡報_CarbonLedger_AI-ERP.pptx`（15 頁 16:9 寬螢幕簡報＋完整講者備忘稿）
   - `決賽演示腳本與評審QA防禦手冊.md`（10 分鐘分秒腳本＋12 題評審 QA 防禦）
 - `app/`：CarbonLedger AI-ERP 全端系統原型（零外部依賴，11 支 REST API）
@@ -25,3 +49,20 @@ node app\server.js
 ```
 
 啟動後於瀏覽器開啟：`http://localhost:3721`
+
+
+## 驗證與展示
+
+執行環境為 Node.js 18 以上。伺服器只監聽本機，資料存於記憶體。預演後重啟伺服器並重新整理頁面，即可回到 7 筆初始分錄。
+
+```powershell
+node --test app/server.test.js
+# 選用，需安裝 Python Playwright 與 Chrome 或 Edge。會在 3722 埠另開測試伺服器並更新六張截圖。
+python app/capture_screenshots.py
+```
+
+- **帳本**　以預設 PO 新增 25 × 1.58，總排放由 20,950 變成 20,989.5 tCO2e。指定 ERP 單號再重送，筆數不變。SO 只結轉，不計入新增排放。單廠碳費使用固定基線。
+- **憑證**　範例為預設分析，貼上文字以單位規則試算。自訂噸數假設為鋼材、公升為柴油、電力固定用 0.474，金額依示範單價估算。`POST /api/copilot/analyze` 會回傳 `draftId`，核准時只需送 `{"draftId":"…"}` 至 `POST /api/copilot/approve`。只保留最近 100 份待核准草稿。相同範例單號或正規化後相同的自訂文字會擋下重複過帳。
+- **採購**　固定碳價後比較 273 個滑桿組合。€85/t 時，報告基準為權重 65% 與綠電 40%，成本最低的候選為 70% 與 40%。輸出為年度全額碳價情境，產品明細依基準減量比例分攤，不能用作正式申報。
+
+後續需驗證真實 ERP 介接、資料持久化與權限、OCR 與係數版本檢索、供應商交期和產能限制，以及企業實際工時與成本。決賽簡報仍需依最新版演示重錄畫面並核對講稿。

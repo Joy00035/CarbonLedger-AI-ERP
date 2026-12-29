@@ -7,13 +7,14 @@ export function renderMonthlyTrajectoryChart(data) {
   const pad = { top: 18, right: 20, bottom: 32, left: 46 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
-  const maxY = 2100;
+  const interval = Math.max(500, Math.ceil(Math.max(...data.map(d => d.total)) / 400) * 100);
+  const maxY = interval * 4.2;
   const stepX = plotW / data.length;
   const barW = Math.min(28, stepX * 0.56);
 
   const yPos = (v) => pad.top + plotH - (v / maxY) * plotH;
 
-  const gridLines = [0, 500, 1000, 1500, 2000]
+  const gridLines = [0, 1, 2, 3, 4].map(i => i * interval)
     .map((v) => {
       const y = yPos(v).toFixed(1);
       return `
@@ -222,31 +223,10 @@ export function renderParetoChart(frontier, currentOpt) {
   }
 
   const linePts = frontier.map((p) => `${xPos(p.emissions).toFixed(1)},${yPos(p.totalLandedCostM).toFixed(1)}`).join(' ');
-  const dotsSvg = frontier
-    .map((p) => {
-      const cx = xPos(p.emissions);
-      const cy = yPos(p.totalLandedCostM);
-      const isKey = p.weight === 0 || p.weight === 40 || p.weight === 100;
-      let lx = cx;
-      let ly = cy - 10;
-      let anchor = 'middle';
-      if (p.weight === 100) {
-        lx = cx + 8;
-        ly = cy - 9;
-        anchor = 'start';
-      } else if (p.weight === 0) {
-        lx = cx - 4;
-        ly = cy - 10;
-        anchor = 'end';
-      } else if (p.weight === 40) {
-        ly = cy - 10;
-      }
-      return `
-        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isKey ? 4.5 : 3.5}" fill="${isKey ? '#2563eb' : '#94a3b8'}" stroke="#fff" stroke-width="1.5"/>
-        ${isKey ? `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" font-size="10" font-weight="700" fill="#334155">${p.label} (${p.totalLandedCostM.toFixed(1)}M)</text>` : ''}
-      `;
-    })
-    .join('');
+  const dotsSvg = frontier.map(p => `
+    <circle cx="${xPos(p.emissions)}" cy="${yPos(p.totalLandedCostM)}" r="3.5" fill="#2563eb" stroke="#fff">
+      <title>權重 ${p.weight}% · 綠電 ${p.greenPowerPct}% · ${p.emissions} tCO2e · NT$${p.totalLandedCostNTD.toLocaleString()}</title>
+    </circle>`).join('');
 
   const curX = xPos(currentOpt.totalEmissions);
   const curY = yPos(currentOpt.totalLandedCostNTD / 1e6);
@@ -258,7 +238,7 @@ export function renderParetoChart(frontier, currentOpt) {
       ${dotsSvg}
       <circle cx="${curX.toFixed(1)}" cy="${curY.toFixed(1)}" r="8" fill="rgba(5,150,105,0.22)"/>
       <circle cx="${curX.toFixed(1)}" cy="${curY.toFixed(1)}" r="5.5" fill="#059669" stroke="#ffffff" stroke-width="2"/>
-      <text x="${curX.toFixed(1)}" y="${(curY + 18).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="800" fill="#047857">★ 帕累托拐點最佳解 (${currentOpt.totalEmissions.toLocaleString()}t · ${(currentOpt.totalLandedCostNTD / 1e6).toFixed(1)}M)</text>
+      <text x="${Math.max(150, Math.min(W - 110, curX))}" y="${(curY + 18).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="800" fill="#047857">當前方案 (${currentOpt.totalEmissions.toLocaleString()}t · ${(currentOpt.totalLandedCostNTD / 1e6).toFixed(1)}M)</text>
       <text x="${W / 2 + 12}" y="${H - 3}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#475569">EU 出口總隱含碳排量 (tCO2e / 年)</text>
       <text x="13" y="${H / 2}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#475569" transform="rotate(-90 13 ${H / 2})">含 CBAM 總落地成本 (NT$ 百萬)</text>
     </svg>

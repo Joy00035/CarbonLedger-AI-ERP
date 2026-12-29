@@ -10,7 +10,7 @@ import {
 const VIEW_META = {
   dashboard: {
     title: '碳營運總覽儀表板 (Green ERP Cockpit)',
-    subtitle: '銳鋒精密工業 2026 年度盤查基準即時監控 · 113 電力係數 0.474（支援 114 產業分流 0.466）'
+    subtitle: '銳鋒精密工業 2026 年度盤查基準即時監控 · 113 電力係數 0.474（模擬基線）'
   },
   ledger: {
     title: '雙式碳帳本與 ERP 交易中心 (Double-Entry Carbon Ledger)',
@@ -22,15 +22,15 @@ const VIEW_META = {
   },
   copilot: {
     title: 'AI 多代理人憑證解析工作台 (AI Document Copilot)',
-    subtitle: '4-Agent 協同管線（OCR 擷取 → RAG 係數匹配 → ISO DQR 評等 → 雙式分錄映射）一鍵核准過帳'
+    subtitle: '離線原型 · 範例展示四階段流程，自訂文字採規則解析，請覆核後過帳'
   },
   mrp: {
     title: '綠色 MRP 多目標最佳化與 CBAM 沙盒 (Green-MRP)',
-    subtitle: '即時調整成本 vs. 碳排權重、歐盟 ETS 碳價與綠電比例，求解帕累托最優採購配額並匯出 CBAM 申報檔'
+    subtitle: '即時調整成本 vs. 碳排權重、歐盟 ETS 碳價與綠電比例，比較採購方案並匯出年度試算'
   },
   'taiwan-fee': {
     title: '台灣碳費三級費率合規試算 (Taiwan Carbon Fee)',
-    subtitle: '單廠實況 (6,100 tCO2e) vs. 集團合併門檻 (32,000 tCO2e) 三級費率 (300 / 100 / 50 元) 與 EU CBAM 抵減精算'
+    subtitle: '單廠基線 (6,100 tCO2e) vs. 集團合併門檻 (32,000 tCO2e) 三級費率 (300 / 100 / 50 元) 與 EU CBAM 抵減精算'
   }
 };
 
@@ -45,6 +45,8 @@ const state = {
   selectedSampleId: 'DOC-TPC-202612',
   copilotResult: null,
   copilotCustomMode: false,
+  customText: '台電高壓契約電費補充帳單\n廠區：銳鋒精密岡山一廠熱處理區\n計費月份：2026/12\n實測總用電度數：128,000 kWh\n應繳金額：NT$499,200',
+  analysisVersion: 0,
   mrpParams: { carbonWeight: 65, etsPrice: 85, greenPowerPct: 40 },
   mrpResult: null,
   twFeeParams: { mode: 'group', emissionsTCO2e: 32000, highCarbonLeakage: false, etsPriceEUR: 85 },
@@ -61,6 +63,10 @@ async function api(path, options = {}) {
     throw new Error(err.error || 'API request failed');
   }
   return res.json();
+}
+
+function escapeHtml(text) {
+  return String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
 function fmtNTD(n) {
@@ -91,7 +97,7 @@ function updateTopbarFromState() {
   }
   if (state.dashboard) {
     const tot = document.getElementById('topbarTotalEmission');
-    if (tot) tot.textContent = Number(state.dashboard.kpis.totalEmissions).toLocaleString('zh-TW');
+    if (tot) tot.textContent = Number(state.dashboard.kpis.liveTotalEmissions).toLocaleString('zh-TW');
   }
 }
 
@@ -158,10 +164,10 @@ function renderDashboard() {
           <span class="kpi-label">2026 年度企業總排放量</span>
           <span class="badge emerald">ISO 14064-1</span>
         </div>
-        <div class="kpi-value">${k.totalEmissions.toLocaleString('zh-TW')}<span class="kpi-unit">tCO2e</span></div>
+        <div class="kpi-value">${k.liveTotalEmissions.toLocaleString('zh-TW')}<span class="kpi-unit">tCO2e</span></div>
         <div class="kpi-foot">
-          <span>S1 1,420 · S2 4,680 · S3 14,850</span>
-          <span class="badge slate">S1+2: 6,100t</span>
+          <span>${[k.scope1, k.scope2, k.scope3].map((v, i) => `S${i+1} ${v.toLocaleString()}`).join(' · ')}</span>
+          <span class="badge slate">S1+2 ${(k.scope1 + k.scope2).toLocaleString()}t</span>
         </div>
       </div>
 
@@ -173,7 +179,7 @@ function renderDashboard() {
         <div class="kpi-value">NT$1,545.5 萬<span class="kpi-unit">/年</span></div>
         <div class="kpi-foot">
           <span>避超額排放 <strong>5,195 t</strong> (-48.7%)</span>
-          <span class="muted">初期實省 265萬</span>
+          <span class="muted">初期估算 265萬</span>
         </div>
       </div>
 
@@ -207,7 +213,7 @@ function renderDashboard() {
         <div class="card-header">
           <div>
             <h2 class="card-title">2026 月度範疇碳排趨勢與綠色 MRP 減碳路徑</h2>
-            <div class="card-sub">即時串接 ERP 交易與智慧電表，對比 SBTi 內部目標線與綠色採購最佳化路徑</div>
+            <div class="card-sub">年度基線 ${d.baseline.total.toLocaleString()} tCO2e · 新增 ${d.baseline.newPostedTCO2e.toLocaleString()} tCO2e，出貨結轉不重複計入</div>
           </div>
           <div class="legend-row">
             <span class="legend-item"><span class="legend-swatch" style="background:#0f766e"></span>Scope 1</span>
@@ -226,7 +232,7 @@ function renderDashboard() {
         <div class="card-header">
           <div>
             <h2 class="card-title">範疇排放結構與 CBAM 核心 SKU 減碳績效</h2>
-            <div class="card-sub">Scope 3 佔 70.9%，原料低碳轉型為最大減碳槓桿</div>
+            <div class="card-sub">Scope 3 佔 ${(100 * k.scope3 / k.liveTotalEmissions).toFixed(1)}% · 下方為年度產品情境</div>
           </div>
         </div>
         <div class="chart-box" style="margin-bottom:8px;">
@@ -240,7 +246,7 @@ function renderDashboard() {
       <div class="card-header">
         <div>
           <h2 class="card-title">AI 異常排碳監控與即時決策預警 (Real-Time Carbon Alerts)</h2>
-          <div class="card-sub">由多代理人監控引擎即時偵測機台能效偏移、供應商 CBAM 憑證缺口與低碳現貨套利機會</div>
+          <div class="card-sub">模擬預警案例 · 機台能效偏移、供應商憑證缺口與採購價差</div>
         </div>
         <button class="btn btn-secondary btn-sm" id="dashGoMrpBtn">前往綠色 MRP 沙盒採納建議 →</button>
       </div>
@@ -261,7 +267,6 @@ function renderLedger() {
   const container = document.getElementById('view-ledger');
 
   const rowsHtml = data.entries
-    .slice(0, 6)
     .map((e) => {
       const typeBadge =
         e.docType === 'PO' ? 'blue' : e.docType === 'WO' ? 'amber' : 'indigo';
@@ -276,8 +281,9 @@ function renderLedger() {
             <div class="muted" style="font-size:10.5px;margin-top:2px;">${e.source}</div>
           </td>
           <td style="max-width:215px;">
-            <div style="font-weight:700;font-size:11.8px;">${e.counterparty}</div>
-            <div class="muted" style="font-size:11px;line-height:1.3;">${e.summary}</div>
+            <div style="font-weight:700;font-size:11.8px;">${escapeHtml(e.counterparty)}</div>
+            <div class="muted" style="font-size:11px;line-height:1.3;">${escapeHtml(e.summary)}</div>
+            ${e.postedAt ? `<details><summary>過帳紀錄</summary>${e.scope} · ${new Date(e.postedAt).toLocaleString('zh-TW')}<br>${escapeHtml(e.factorSource || '手動輸入係數')}</details>` : ''}
           </td>
           <td>
             <div class="entry-pair">
@@ -328,7 +334,7 @@ function renderLedger() {
           <span class="kpi-label">試算表借貸平衡稽核</span>
           <span class="badge emerald">IFRS S2 / ISO 稽核軌跡</span>
         </div>
-        <div class="kpi-value" style="color:#047857;">✓ 平衡 0.00<span class="kpi-unit">tCO2e 差額</span></div>
+        <div class="kpi-value" style="color:#047857;">${tb.balanced ? "✓ 平衡" : "失衡"} ${tb.carbonDiff.toFixed(2)}<span class="kpi-unit">tCO2e 差額</span></div>
         <div class="kpi-foot"><span>每筆 ERP 單據強制成對借貸過帳</span><span>${tb.entryCount} 筆分錄</span></div>
       </div>
       <div class="kpi-card blue">
@@ -402,15 +408,19 @@ function renderLedger() {
             </div>
             <div class="form-group">
               <label class="form-label">數量 (公噸)</label>
-              <input class="form-input" id="fQty" type="number" step="0.5" value="25" required />
+              <input class="form-input" id="fQty" type="number" min="0.01" step="any" value="25" required />
             </div>
             <div class="form-group">
               <label class="form-label">實測係數 (tCO2e/噸)</label>
-              <input class="form-input" id="fEf" type="number" step="0.01" value="1.58" required />
+              <input class="form-input" id="fEf" type="number" min="0.0001" step="any" value="1.58" required />
+            </div>
+            <div class="form-group full">
+              <label class="form-label" for="fDocNo">ERP 單號（留空自動編號）</label>
+              <input class="form-input" id="fDocNo" maxlength="60" placeholder="英數、底線或連字號，重複單號會擋下" />
             </div>
             <div class="form-group full">
               <label class="form-label">對象 / 備註摘要</label>
-              <input class="form-input" id="fCounterparty" type="text" value="豐興鋼鐵 EAF 低碳盤元批號 FH-2612Z" required />
+              <input class="form-input" id="fCounterparty" maxlength="120" type="text" value="豐興鋼鐵 EAF 低碳盤元批號 FH-2612Z" required />
             </div>
             <div class="form-group full">
               <button class="btn btn-primary btn-block" type="submit" id="btnPostLedger">
@@ -461,18 +471,28 @@ function renderLedger() {
     ev.preventDefault();
     const docType = fDocType.value;
     const sku = fSku.value;
-    const quantity = Number(document.getElementById('fQty').value) || 25;
-    const unitEmission = Number(fEf.value) || 1.58;
+    const quantity = Number(document.getElementById('fQty').value);
+    const unitEmission = Number(fEf.value);
     const counterparty = fCp.value.trim();
     const amountNTD = Math.round(quantity * (sku === 'SKU-FLANGE-AL6061' ? 145000 : 52000));
 
-    const resp = await api('/api/ledger/entries', {
-      method: 'POST',
-      body: JSON.stringify({ docType, sku, quantity, unitEmission, counterparty, amountNTD })
-    });
-    await refreshLedgerAndDashboard();
-    renderLedger();
-    showToast(`✓ 已過帳 ${resp.entry.erpDocNo}（${resp.entry.carbonEntry.tCO2e} tCO2e），試算表借貸平衡！`);
+    const erpDocNo = document.getElementById('fDocNo').value.trim() || undefined;
+    const btn = document.getElementById('btnPostLedger');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      const resp = await api('/api/ledger/entries', {
+        method: 'POST',
+        body: JSON.stringify({ docType, sku, quantity, unitEmission, counterparty, amountNTD, erpDocNo })
+      });
+      await refreshLedgerAndDashboard();
+      renderLedger();
+      showToast(`✓ 已過帳 ${resp.entry.erpDocNo}（${resp.entry.carbonEntry.tCO2e} tCO2e）`);
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      btn.disabled = false;
+    }
   });
 }
 
@@ -694,6 +714,7 @@ function renderCopilot() {
   const samples = state.copilotSamples;
   const activeSample = samples.find((s) => s.id === state.selectedSampleId) || samples[0];
   const res = state.copilotResult;
+  const posted = res && state.ledger.entries.find(e => e.erpDocNo === res.erpDocNo);
 
   const sampleButtons = samples
     .map(
@@ -716,7 +737,7 @@ function renderCopilot() {
         <div class="agent-step">
           <div class="agent-step-head">
             <span class="agent-step-name">✓ ${st.agent}</span>
-            <span class="agent-step-time">${st.durationMs} ms · VERIFIED</span>
+            <span class="agent-step-time">${st.durationMs ? `範例 ${st.durationMs} ms` : '規則試算'}</span>
           </div>
           <p class="agent-step-text">${st.output}</p>
         </div>
@@ -739,26 +760,22 @@ function renderCopilot() {
       <div class="card" style="display:flex;flex-direction:column;gap:10px;">
         <div class="card-header" style="margin-bottom:2px;">
           <div>
-            <h2 class="card-title">原始企業憑證內容 (OCR / 文字貼上)</h2>
+            <h2 class="card-title">企業憑證文字</h2>
             <div class="card-sub">${state.copilotCustomMode ? '可自由輸入電費度數 (kWh)、鋼材公噸數或柴油公升數' : `檔案：${activeSample?.filename || ''} · 供應商：${activeSample?.vendor || ''}`}</div>
           </div>
-          <span class="badge blue">AI Ready</span>
+          <span class="badge blue">${state.copilotCustomMode ? '單筆活動量' : '模擬範例'}</span>
         </div>
 
-        <textarea id="copilotTextarea" class="form-textarea" rows="13">${
-          state.copilotCustomMode
-            ? `台電高壓契約電費補充帳單\n廠區：銳鋒精密岡山一廠熱處理區\n計費月份：2026/12\n實測總用電度數：128,000 kWh\n應繳金額：NT$499,200`
-            : activeSample?.rawText || ''
-        }</textarea>
+        <textarea id="copilotTextarea" class="form-textarea" rows="13" maxlength="10000" ${state.copilotCustomMode ? '' : 'readonly'}></textarea>
 
         <div style="display:flex;gap:8px;">
           <button class="btn btn-primary" style="flex:1;" id="btnRunCopilot">
-            ✦ 啟動 4-Agent 多代理人 AI 解析與係數匹配
+            解析憑證與匹配係數
           </button>
         </div>
 
         <div style="background:#f8fafc;border:1px solid var(--border);border-radius:9px;padding:10px 12px;font-size:11.5px;color:#475569;">
-          <strong style="color:#0f172a;">AI 減工效益實證：</strong>
+          <strong style="color:#0f172a;">個案效益假設：</strong>
           傳統人工辨識紙本電費單、英文 MTC 材質證明與查找排放係數平均需耗時 1,280 小時/年；透過本多代理人工作台自動化擷取與稽核，年盤查工時大幅縮減至 <strong>192 小時（-85.0%）</strong>，年省人力與查證成本 <strong>NT$186 萬</strong>。
         </div>
       </div>
@@ -766,10 +783,10 @@ function renderCopilot() {
       <div class="card">
         <div class="card-header" style="margin-bottom:9px;">
           <div>
-            <h2 class="card-title">多代理人推理軌跡與結構化查證報告</h2>
-            <div class="card-sub">全自動完成活動數據擷取、RAG 係數匹配、ISO 14064 DQR 評等與雙式分錄生成</div>
+            <h2 class="card-title">解析與覆核紀錄</h2>
+            <div class="card-sub">${state.copilotCustomMode ? '依單位套用示範係數與單價，請核對後再過帳。' : '範例使用預設解析結果、信心分數與評等。'}</div>
           </div>
-          ${res ? `<span class="badge emerald">信心分數 ${res.confidence}% · DQR ${res.dqrScore}</span>` : ''}
+          ${res?.confidence ? `<span class="badge emerald">範例信心分數 ${res.confidence}% · DQR ${res.dqrScore}</span>` : ''}
         </div>
 
         ${
@@ -790,7 +807,7 @@ function renderCopilot() {
             </div>
             <div class="kpi-card amber" style="padding:9px 11px;">
               <div class="kpi-label" style="font-size:11px;">數據品質評等</div>
-              <div class="kpi-value" style="font-size:17px;">DQR ${res.dqrScore}<span class="kpi-unit">A+級</span></div>
+              <div class="kpi-value" style="font-size:17px;">${res.dqrScore ? `DQR ${res.dqrScore} · ${res.dqrGrade.split(' ')[0]}` : posted ? '已人工覆核' : '待人工覆核'}</div>
             </div>
           </div>
 
@@ -800,7 +817,7 @@ function renderCopilot() {
             <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
               <div>
                 <div style="font-size:11.5px;font-weight:800;color:#065f46;margin-bottom:3px;">
-                  自動生成雙式碳帳本分錄草案（${res.scope} · ${res.erpDocNo}）
+                  雙式碳帳本分錄${posted ? "紀錄" : "草案"}（${res.scope} · ${res.erpDocNo}）
                 </div>
                 <div style="font-size:12px;">
                   <span class="dr-line">Dr. ${res.debitCarbonAcc} ${res.calculatedTCO2e} tCO2e</span>
@@ -811,56 +828,76 @@ function renderCopilot() {
                   連動財務：借 ${res.debitFinAcc} / 貸 ${res.creditFinAcc}（${fmtNTD(res.amountNTD)}）
                 </div>
               </div>
-              <button class="btn btn-primary" id="btnApproveCopilot">
-                ✓ 一鍵核准過帳至碳帳本
+              <button class="btn btn-primary" id="btnApproveCopilot" ${posted ? 'disabled' : ''}>
+                ${posted ? `已過帳 ${posted.id}` : '✓ 一鍵核准過帳至碳帳本'}
               </button>
             </div>
           </div>
         `
-            : ''
+            : '<p class="muted">請確認左側文字，按「解析憑證與匹配係數」產生草稿。</p>'
         }
       </div>
     </div>
   `;
 
-  container.querySelectorAll('[data-sample]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
+  const textarea = document.getElementById('copilotTextarea');
+  textarea.value = state.copilotCustomMode ? state.customText : activeSample.rawText;
+  textarea.addEventListener('input', () => {
+    state.customText = textarea.value;
+    state.analysisVersion++;
+    if (state.copilotResult) {
+      state.copilotResult = null;
+      renderCopilot();
+      const next = document.getElementById('copilotTextarea');
+      next.focus();
+      next.setSelectionRange(textarea.selectionStart, textarea.selectionEnd);
+    }
+  });
+
+  async function analyze() {
+    const version = ++state.analysisVersion;
+    const payload = state.copilotCustomMode ? { customText: state.customText } : { sampleId: state.selectedSampleId };
+    state.copilotResult = null;
+    renderCopilot();
+    try {
+      const result = await api('/api/copilot/analyze', { method: 'POST', body: JSON.stringify(payload) });
+      if (version !== state.analysisVersion) return;
+      state.copilotResult = result;
+      renderCopilot();
+    } catch (error) {
+      if (version === state.analysisVersion) showToast(error.message);
+    }
+  }
+
+  container.querySelectorAll('[data-sample]').forEach(btn => {
+    btn.addEventListener('click', () => {
       state.copilotCustomMode = false;
       state.selectedSampleId = btn.dataset.sample;
-      state.copilotResult = await api('/api/copilot/analyze', {
-        method: 'POST',
-        body: JSON.stringify({ sampleId: state.selectedSampleId })
-      });
-      renderCopilot();
+      analyze();
     });
   });
-
-  document.getElementById('btnCustomDocMode')?.addEventListener('click', () => {
+  document.getElementById('btnCustomDocMode').addEventListener('click', () => {
+    state.analysisVersion++;
     state.copilotCustomMode = true;
+    state.copilotResult = null;
     renderCopilot();
   });
-
-  document.getElementById('btnRunCopilot')?.addEventListener('click', async () => {
-    const raw = document.getElementById('copilotTextarea').value;
-    const payload = state.copilotCustomMode
-      ? { customText: raw, customTitle: '自訂貼上憑證即時解析' }
-      : { sampleId: state.selectedSampleId };
-    state.copilotResult = await api('/api/copilot/analyze', {
-      method: 'POST',
-      body: JSON.stringify(payload)
-    });
-    renderCopilot();
-    showToast(`✦ AI 4-Agent 解析完成：${state.copilotResult.calculatedTCO2e} tCO2e（信心 ${state.copilotResult.confidence}%）`);
-  });
-
-  document.getElementById('btnApproveCopilot')?.addEventListener('click', async () => {
-    if (!state.copilotResult) return;
-    const posted = await api('/api/copilot/approve', {
-      method: 'POST',
-      body: JSON.stringify(state.copilotResult)
-    });
-    await refreshLedgerAndDashboard();
-    showToast(`✓ 已核准寫入雙式碳帳本 ${posted.entry.id}（${posted.entry.carbonEntry.tCO2e} tCO2e），帳本維持 0.00 借貸平衡！`);
+  document.getElementById('btnRunCopilot').addEventListener('click', analyze);
+  document.getElementById('btnApproveCopilot')?.addEventListener('click', async event => {
+    if (!res || posted || res !== state.copilotResult) return;
+    event.currentTarget.disabled = true;
+    try {
+      const result = await api('/api/copilot/approve', {
+        method: 'POST', body: JSON.stringify({ draftId: res.draftId })
+      });
+      await refreshLedgerAndDashboard();
+      renderCopilot();
+      showToast(`✓ 已核准 ${result.entry.id}（${result.entry.carbonEntry.tCO2e} tCO2e）`);
+    } catch (error) {
+      if (res === state.copilotResult) state.copilotResult = null;
+      renderCopilot();
+      showToast(error.message);
+    }
   });
 }
 
@@ -921,7 +958,7 @@ function renderMrp() {
       <div class="card-header" style="margin-bottom:8px;">
         <div>
           <h2 class="card-title">多目標決策參數控制台 (Real-Time Multi-Objective Green-MRP Solver)</h2>
-          <div class="card-sub">拖動滑桿即刻重算供應商低碳採購配額、EU CBAM 應繳憑證與帕累托前緣最優解</div>
+          <div class="card-sub">年度 PCF × ETS 全額情境試算，僅供採購比較，無法直接申報。</div>
         </div>
         <div style="display:flex;gap:7px;">
           <a class="btn btn-primary btn-sm" href="${csvUrl}" download="SharpEdge_EU_CBAM_2026_Report.csv">↓ 匯出 EU CBAM CSV</a>
@@ -974,7 +1011,7 @@ function renderMrp() {
       <div class="kpi-card indigo" style="padding:10px 13px;">
         <div class="kpi-top"><span class="kpi-label">含 CBAM 淨省落地成本</span><span class="badge emerald">採購+綠電+碳稅</span></div>
         <div class="kpi-value" style="font-size:21px;color:${m.savings.netLandedSavingVsActualNTD >= 0 ? '#047857' : '#b91c1c'};">${fmtWan(m.savings.netLandedSavingVsActualNTD)}<span class="kpi-unit">/年</span></div>
-        <div class="kpi-foot"><span>低碳料綠電溢價 ${fmtWan(m.savings.materialPremiumNTD)}</span><span>碳稅減省覆蓋溢價</span></div>
+        <div class="kpi-foot"><span>低碳料綠電溢價 ${fmtWan(m.savings.materialPremiumNTD)}</span><span>${m.savings.netLandedSavingVsActualNTD >= 0 ? '足以抵銷溢價' : '溢價高於節省金額'}</span></div>
       </div>
       <div class="kpi-card amber" style="padding:10px 13px;">
         <div class="kpi-top"><span class="kpi-label">總採購與碳稅落地金額</span><span class="badge amber">決策目標函數</span></div>
@@ -990,7 +1027,7 @@ function renderMrp() {
             <h2 class="card-title">最佳化供應商採購配額與低碳料切換方案</h2>
             <div class="card-sub">中鋼高爐料 (BF-BOF) vs. 豐興電爐再生鋼 (EAF) 與再生鋁錠最佳配比</div>
           </div>
-          <span class="badge emerald">線性規劃求解</span>
+          <span class="badge emerald">離散方案比較</span>
         </div>
         <div class="table-wrap" style="margin-bottom:8px;">
           <table>
@@ -1006,7 +1043,7 @@ function renderMrp() {
             <tbody>${supRows}</tbody>
           </table>
         </div>
-        <div style="font-size:11.5px;font-weight:800;margin-bottom:4px;color:#0f172a;">EU CBAM 季報即時預覽（依當前最佳化配額）</div>
+        <div style="font-size:11.5px;font-weight:800;margin-bottom:4px;color:#0f172a;">年度情境預覽（依產品基準減量比例分攤）</div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -1028,7 +1065,7 @@ function renderMrp() {
         <div class="card-header" style="margin-bottom:6px;">
           <div>
             <h2 class="card-title">多目標帕累托前緣 (Pareto Frontier: 成本 vs. 碳排)</h2>
-            <div class="card-sub">呈現真實凸性邊際減碳成本拐點：超過 65% 再生料／40% 綠電後稀缺溢價上升</div>
+            <div class="card-sub">固定碳價下比較 ${m.candidateCount} 組方案，藍線保留 ${m.paretoFrontier.length} 組非支配方案。</div>
           </div>
           <span class="badge blue">非支配權衡</span>
         </div>
@@ -1036,8 +1073,12 @@ function renderMrp() {
           ${renderParetoChart(m.paretoFrontier, m.optimized)}
         </div>
         <div style="margin-top:8px;background:#f8faf9;border:1px solid var(--border);border-radius:9px;padding:8px 11px;font-size:11.5px;color:#334155;line-height:1.45;">
-          <strong style="color:#065f46;">OR 非支配拐點洞察：</strong>
-          在 <strong>5,468.32 tCO2e / 151.3M</strong> 處達成含 CBAM 總落地成本最低點（EAF ${m.suppliers[1].sharePct}%、再生鋁 ${m.suppliers[3].sharePct}%、淨省 ${fmtWan(m.savings.netLandedSavingVsActualNTD)}/年）；若進一步追求極致減碳，雖可壓低排放至 ~4,150t，但受稀缺低碳錠與高階綠電溢價影響，總成本將攀升至 163M+，形成標準帕累托權衡前緣。
+          <strong style="color:#065f46;">此碳價下的最低落地成本</strong>
+          減碳權重 ${m.lowestCost.weight}%、綠電 ${m.lowestCost.greenPowerPct}%，
+          排放 ${m.lowestCost.totalEmissions.toLocaleString()} tCO2e，年成本 ${fmtWan(m.lowestCost.totalLandedCostNTD)}。
+          <button class="btn btn-secondary btn-sm" id="applyLowestCost" ${m.lowestCost.totalLandedCostNTD === m.optimized.totalLandedCostNTD ? 'disabled' : ''}>
+            ${m.lowestCost.totalLandedCostNTD === m.optimized.totalLandedCostNTD ? '已是最低成本' : `套用方案 · 年省 ${fmtWan(m.optimized.totalLandedCostNTD - m.lowestCost.totalLandedCostNTD)}`}
+          </button>
         </div>
       </div>
     </div>
@@ -1052,15 +1093,27 @@ function renderMrp() {
     document.getElementById('valEtsPrice').textContent = `€${ets} / t`;
     document.getElementById('valGreenPower').textContent = gp + '%';
     state.mrpParams = { carbonWeight: cw, etsPrice: ets, greenPowerPct: gp };
+    const params = state.mrpParams;
+    container.querySelectorAll('a[download]').forEach(a => a.removeAttribute('href'));
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(async () => {
-      state.mrpResult = await api('/api/mrp/optimize', {
-        method: 'POST',
-        body: JSON.stringify(state.mrpParams)
-      });
-      renderMrp();
+      try {
+        const result = await api('/api/mrp/optimize', { method: 'POST', body: JSON.stringify(params) });
+        if (params !== state.mrpParams) return;
+        state.mrpResult = result;
+        renderMrp();
+      } catch (error) {
+        if (params !== state.mrpParams) return;
+        renderMrp();
+        showToast(error.message);
+      }
     }, 80);
   };
+  document.getElementById('applyLowestCost').addEventListener('click', () => {
+    document.getElementById('slCarbonWeight').value = m.lowestCost.weight;
+    document.getElementById('slGreenPower').value = m.lowestCost.greenPowerPct;
+    triggerMrpUpdate();
+  });
 
   document.getElementById('slCarbonWeight')?.addEventListener('input', triggerMrpUpdate);
   document.getElementById('slEtsPrice')?.addEventListener('input', triggerMrpUpdate);
@@ -1112,7 +1165,7 @@ function renderTaiwanFee() {
         <div style="display:flex;align-items:center;gap:10px;">
           <span style="font-weight:800;font-size:12.5px;">法規情境切換：</span>
           <div class="segmented" id="twFeeModeToggle">
-            <button class="seg-btn ${p.mode === 'single' ? 'active' : ''}" data-mode="single">單廠實況 (銳鋒 6,100 t · 未達門檻)</button>
+            <button class="seg-btn ${p.mode === 'single' ? 'active' : ''}" data-mode="single">單廠基線 (銳鋒 6,100 t · 未達門檻)</button>
             <button class="seg-btn ${p.mode === 'group' ? 'active' : ''}" data-mode="group">集團擴張情境 (32,000 t · 達 2.5 萬噸門檻)</button>
           </div>
         </div>
@@ -1171,7 +1224,7 @@ function renderTaiwanFee() {
             <thead>
               <tr>
                 <th>法規維度</th>
-                <th>單廠現況 (6,100 t)</th>
+                <th>單廠基線 (6,100 t)</th>
                 <th>集團情境 (${f.totalEmissions.toLocaleString()} t)</th>
               </tr>
             </thead>

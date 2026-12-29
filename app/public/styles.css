@@ -983,3 +983,9 @@ input[type='range'] {
 .trial-row:last-child {
   border-bottom: none;
 }
+
+.btn:disabled, a[download]:not([href]) { opacity: .65; cursor: not-allowed; }
+.ledger-split .table-wrap { max-height: 610px; overflow: auto; }
+.ledger-split td { overflow-wrap: anywhere; }
+.ledger-split details { color: #475569; font-size: 11px; }
+.ledger-split summary { color: #047857; cursor: pointer; }

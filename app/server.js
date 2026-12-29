@@ -1,6 +1,7 @@
 // CarbonLedger AI-ERP — Zero-Dependency Node.js Enterprise Prototype Server
-// Launch: node d:\e化系統\app\server.js  (http://localhost:3721)
+// Launch: node app/server.js  (http://localhost:3721)
 
+const { createHash, randomUUID } = require('node:crypto');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -19,12 +20,52 @@ const PORT = Number(process.env.PORT) || 3721;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 // Mutable in-memory ledger state (resets cleanly on server restart)
-let ledgerEntries = INITIAL_LEDGER_ENTRIES.map((e) => ({
-  ...e,
-  financialEntry: { ...e.financialEntry },
-  carbonEntry: { ...e.carbonEntry }
-}));
+const ledgerEntries = [...INITIAL_LEDGER_ENTRIES];
+const drafts = new Map();
 let entrySeq = 1208;
+
+class RequestError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function positive(value, label) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > Number.MAX_SAFE_INTEGER / 100) {
+    throw new RequestError(`${label}必須是有效正數`);
+  }
+  return value;
+}
+
+function postEntry(res, entry) {
+  const duplicate = ledgerEntries.find(e => e.erpDocNo === entry.erpDocNo);
+  if (duplicate) throw new RequestError(`單據已過帳至 ${duplicate.id}，請勿重複入帳。`, 409);
+  positive(entry.carbonEntry.tCO2e, '排放量（四捨五入至小數第二位）');
+  positive(entry.financialEntry.amountNTD, '金額');
+  entry.id = `CL-2026-${entrySeq++}`;
+  entry.postedAt = new Date().toISOString();
+  ledgerEntries.unshift(entry);
+  return sendJson(res, 201, { entry, trialBalance: computeTrialBalance() });
+}
+
+// Initial examples illustrate the baseline. Only new external emissions add to it.
+function liveInventory() {
+  const monthlyTrajectory = MONTHLY_TRAJECTORY.map(row => ({ ...row }));
+  const totals = { scope1: BASELINE_2026.scope1, scope2: BASELINE_2026.scope2, scope3: BASELINE_2026.scope3 };
+  for (const entry of ledgerEntries) {
+    if (!entry.postedAt || entry.scope === 'CBAM 結轉') continue;
+    const key = { 'Scope 1': 'scope1', 'Scope 2': 'scope2', 'Scope 3': 'scope3' }[entry.scope];
+    if (!key) continue;
+    const month = monthlyTrajectory[Number(entry.date.slice(5, 7)) - 1];
+    const value = entry.carbonEntry.tCO2e;
+    month[key] = round2(month[key] + value);
+    month.total = round2(month.total + value);
+    totals[key] = round2(totals[key] + value);
+  }
+  const liveTotal = round2(totals.scope1 + totals.scope2 + totals.scope3);
+  return { monthlyTrajectory, totals, liveTotal };
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -49,25 +90,22 @@ function sendJson(res, status, data) {
   res.end(body);
 }
 
-function parseBody(req) {
-  return new Promise((resolve, reject) => {
-    let raw = '';
-    req.on('data', (chunk) => {
-      raw += chunk;
-      if (raw.length > 1024 * 1024) {
-        reject(new Error('Payload too large'));
-      }
-    });
-    req.on('end', () => {
-      if (!raw.trim()) return resolve({});
-      try {
-        resolve(JSON.parse(raw));
-      } catch (err) {
-        reject(new Error('Invalid JSON payload'));
-      }
-    });
-    req.on('error', reject);
-  });
+async function parseBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 1024 * 1024) throw new RequestError('資料超過 1 MB', 413);
+    chunks.push(chunk);
+  }
+  let data;
+  try {
+    data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new RequestError('請提供有效的 JSON');
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new RequestError('請提供 JSON 物件');
+  return data;
 }
 
 function computeTrialBalance() {
@@ -180,23 +218,21 @@ function buildBomAnalysis(etsPrice = COMPANY.etsPriceEUR, fxRate = COMPANY.fxRat
 
 // Multi-Objective Green-MRP Optimizer (Calibrated to Exact 3-SKU Benchmark: Default 10,663.30 -> Actual 7,922.68 -> Optimal 5,468.32 tCO2e)
 function solveGreenMrp({ carbonWeight = 65, etsPrice = 85, greenPowerPct = 40, fxRate = 35.0 } = {}) {
-  const cw = Math.max(0, Math.min(100, Number(carbonWeight)));
-  const ets = Math.max(60, Math.min(150, Number(etsPrice)));
-  const gp = Math.max(0, Math.min(60, Number(greenPowerPct)));
-  const fx = Number(fxRate) || 35.0;
+  if ([carbonWeight, etsPrice, greenPowerPct, fxRate].some(v =>
+      typeof v !== 'number' && (typeof v !== 'string' || !v.trim()))) throw new RequestError('請提供數值參數');
+  const cw = Number(carbonWeight);
+  const ets = Number(etsPrice);
+  const gp = Number(greenPowerPct);
+  const fx = Number(fxRate);
+  if (![cw, ets, gp, fx].every(Number.isFinite) || cw < 0 || cw > 100 || ets < 60 || ets > 150 ||
+      gp < 0 || gp > 60 || fx <= 0 || fx > 1000) throw new RequestError('請確認權重、碳價、綠電與匯率範圍');
   const carbonUnitNTD = ets * fx;
-
-  // Weight normalized [0, 1] + economic carbon price pressure
-  const w = cw / 100;
-  const priceBoost = (ets - 85) / 160;
-  const optFactor = Math.min(1, Math.max(0, w + priceBoost));
-
-  // Supplier allocations for EU 2,604 tons annual demand
-  // Steel wire rod demand: 2,148 tons; Aluminum billet demand: 713 tons
-  // At default (cw=65, ets=85, gp=40) -> eafSteelShare=65%, recycledAlShare=65% (exact match with BOM Green-MRP!)
-  const eafSteelShare = Math.round(15 + optFactor * 77); // 15% -> 92% (at 0.65 => 65%)
+  const mixForWeight = weight => {
+    const fraction = Math.min(1, Math.max(0, weight / 100 + (ets - 85) / 160));
+    return { eaf: Math.round(15 + fraction * 77), recycled: Math.round(10 + fraction * 84.6) };
+  };
+  const { eaf: eafSteelShare, recycled: recycledAlShare } = mixForWeight(cw);
   const bfSteelShare = 100 - eafSteelShare;
-  const recycledAlShare = Math.round(10 + optFactor * 84.6); // 10% -> 95% (at 0.65 => 65%)
   const primaryAlShare = 100 - recycledAlShare;
 
   const steelTotalTons = 2148;
@@ -292,37 +328,45 @@ function solveGreenMrp({ carbonWeight = 65, etsPrice = 85, greenPowerPct = 40, f
   const euDefaultEmissions = 10663.30;
   const euDefaultCbamNTD = Math.round(euDefaultEmissions * carbonUnitNTD);
 
-  // Build Pareto Frontier (7 points from carbonWeight = 0 to 100)
-  const paretoFrontier = [0, 20, 40, 55, 65, 85, 100].map((pw) => {
-    const f = Math.min(1, Math.max(0, pw / 100 + priceBoost));
-    const ePct = Math.round(15 + f * 77);
-    const aPct = Math.round(10 + f * 84.6);
-    const gPct = Math.round((pw / 100) * 60);
-    const m = calcMix(ePct, aPct, gPct);
-    return {
-      weight: pw,
-      label: pw === 0 ? '純成本導向' : pw === 40 ? '均衡方案' : pw === 100 ? '極致減碳' : `權重 ${pw}%`,
-      procurementCostM: round2(m.materialCostNTD / 1000000),
-      emissions: m.totalEmissions,
-      totalLandedCostM: round2(m.totalLandedCostNTD / 1000000),
-      cbamCostM: round2(m.cbamCostNTD / 1000000)
-    };
-  });
+  // Enumerate all slider positions at this ETS price. Keep only non-dominated
+  // alternatives, comparing exact dollars before rounding for the chart.
+  const candidates = [];
+  for (let weight = 0; weight <= 100; weight += 5) {
+    const { eaf, recycled } = mixForWeight(weight);
+    for (let power = 0; power <= 60; power += 5) {
+      candidates.push({ weight, greenPowerPct: power, ...calcMix(eaf, recycled, power) });
+    }
+  }
+  candidates.sort((a, b) => a.totalEmissions - b.totalEmissions || a.totalLandedCostNTD - b.totalLandedCostNTD);
+  const frontier = [];
+  for (const point of candidates) {
+    if (!frontier.length || point.totalLandedCostNTD < frontier.at(-1).totalLandedCostNTD) frontier.push(point);
+  }
+  const lowestCost = frontier.at(-1);
+  const paretoFrontier = frontier.map(point => ({
+    ...point, emissions: point.totalEmissions,
+    totalLandedCostM: point.totalLandedCostNTD / 1e6
+  }));
 
-  // Dynamic SKU-level preview under current slider settings
-  const progress = (7922.68 - optimized.totalEmissions) / (7922.68 - 5468.32);
-  const skuPreview = SKUS.map((s) => {
-    const pcfOpt = round2(s.pcf.actual - progress * (s.pcf.actual - s.pcf.optimized));
-    const clampedPcf = Math.max(round2(s.pcf.optimized * 0.85), Math.min(s.pcf.default, pcfOpt));
+  // Allocate the modelled reduction across products using their benchmark
+  // savings. Round running totals so the exported rows reconcile to the centiton and dollar.
+  const progress = (actualBaseline.totalEmissions - optimized.totalEmissions) / (actualBaseline.totalEmissions - 5468.32);
+  let cumulative = 0;
+  let allocated = 0;
+  let allocatedNTD = 0;
+  const skuPreview = SKUS.map(s => {
+    const intensity = s.pcf.actual - progress * (s.pcf.actual - s.pcf.optimized);
+    cumulative += intensity * s.euAnnualTons;
+    const next = round2(cumulative);
+    const nextNTD = Math.round(next * carbonUnitNTD);
+    const annualEmissions = round2(next - allocated);
+    const cbamNTD = nextNTD - allocatedNTD;
+    allocated = next;
+    allocatedNTD = nextNTD;
     return {
-      sku: s.sku,
-      name: s.name,
-      cnCode: s.cnCode,
-      euAnnualTons: s.euAnnualTons,
-      defaultPcf: s.pcf.default,
-      optimizedPcf: clampedPcf,
-      annualEmissions: round2(clampedPcf * s.euAnnualTons),
-      cbamNTD: Math.round(clampedPcf * s.euAnnualTons * carbonUnitNTD)
+      sku: s.sku, name: s.name, cnCode: s.cnCode, euAnnualTons: s.euAnnualTons,
+      defaultPcf: s.pcf.default, optimizedPcf: Number((annualEmissions / s.euAnnualTons).toFixed(6)),
+      annualEmissions, cbamNTD
     };
   });
 
@@ -342,7 +386,7 @@ function solveGreenMrp({ carbonWeight = 65, etsPrice = 85, greenPowerPct = 40, f
       netLandedSavingVsActualNTD: actualBaseline.totalLandedCostNTD - optimized.totalLandedCostNTD,
       materialPremiumNTD: optimized.materialCostNTD - actualBaseline.materialCostNTD
     },
-    paretoFrontier,
+    lowestCost, candidateCount: candidates.length, paretoFrontier,
     skuPreview
   };
 }
@@ -431,7 +475,7 @@ function calculateTaiwanCarbonFee({
 }
 
 // Live AI Document Analysis (supports sampleId OR custom pasted document text)
-function runCopilotAnalysis({ sampleId, customText, customTitle } = {}) {
+function runCopilotAnalysis({ sampleId, customText } = {}) {
   if (sampleId) {
     const found = COPILOT_SAMPLES.find((s) => s.id === sampleId);
     if (found) {
@@ -451,18 +495,26 @@ function runCopilotAnalysis({ sampleId, customText, customTitle } = {}) {
     }
   }
 
-  // Dynamic heuristic parser for custom pasted text
-  const text = String(customText || '').trim();
-  const numMatch = text.match(/([\d,]+(?:\.\d+)?)\s*(kWh|度|公噸|噸|tons?|公升|L)/i);
-  const val = numMatch ? Number(numMatch[1].replace(/,/g, '')) : 85000;
-  const rawUnit = numMatch ? numMatch[2].toLowerCase() : 'kwh';
+  if (sampleId !== undefined) throw new RequestError('查無指定的範例憑證');
+  if (typeof customText !== 'string' || !customText.trim() || customText.length > 10000) {
+    throw new RequestError('請貼上 1 至 10,000 字的憑證內容');
+  }
+  const text = customText.normalize('NFKC').trim();
+  const matches = [...text.matchAll(/(?<![\d.,+\-−])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(kWh|度|公噸|噸|(?:metric\s+)?tons?|公升|L)(?![a-z])/gi)];
+  if (matches.length !== 1 || /[-−]\s+\d/.test(text)) {
+    throw new RequestError('請只保留一筆正值活動量，並註明 kWh、度、公噸或公升。');
+  }
+  const [, whole, decimal = '', unit] = matches[0];
+  const val = positive(Number(whole.replace(/,/g, '') + decimal), '活動量');
+  const rawUnit = unit.toLowerCase();
+  const fingerprint = createHash('sha256').update(text.replace(/\s+/g, '').toLowerCase()).digest('hex');
 
   let scope = 'Scope 2';
-  let factor = 0.474;
+  let factor = COMPANY.electricityFactor;
   let factorUnit = 'kgCO2e/kWh';
   let activityUnit = 'kWh';
   let tCO2e = round2((val * factor) / 1000);
-  let factorSource = '經濟部能源署台灣電力排碳係數 (0.474 kgCO2e/kWh)';
+  let factorSource = '個案固定 113 年度電力基準 (0.474 kgCO2e/kWh)';
   let debitCarbonAcc = 'C-1201 在製碳資產';
   let creditCarbonAcc = 'C-2201 電力碳負債';
   let debitFinAcc = '5121 製造費用-水電費';
@@ -477,7 +529,7 @@ function runCopilotAnalysis({ sampleId, customText, customTitle } = {}) {
     factorUnit = 'tCO2e/公噸';
     activityUnit = '公噸';
     tCO2e = round2(val * factor);
-    factorSource = 'ISO 14067 供應商鋼材實測係數庫 (1.48 tCO2e/t)';
+    factorSource = '個案鋼材假設係數 (1.48 tCO2e/t)';
     debitCarbonAcc = 'C-1101 原料碳資產';
     creditCarbonAcc = 'C-2101 供應鏈碳負債';
     debitFinAcc = '1141 原物料存貨';
@@ -502,19 +554,16 @@ function runCopilotAnalysis({ sampleId, customText, customTitle } = {}) {
   }
 
   return {
-    id: `CUSTOM-${Date.now()}`,
-    title: customTitle || '自訂上傳企業活動憑證',
-    badge: `${scope} 自動辨識`,
-    filename: 'Custom_Uploaded_Voucher.txt',
+    id: `CUSTOM-${fingerprint}`,
+    title: '自訂貼上憑證',
     vendor: '自訂輸入憑證來源',
-    docType,
-    docTypeLabel,
-    erpDocNo: `AI-DOC-${String(Date.now()).slice(-4)}`,
+    docType, docTypeLabel,
+    erpDocNo: `CUSTOM-${fingerprint.slice(0, 20).toUpperCase()}`,
     sku: 'SKU-BOLT-M12',
-    rawText: text,
-    confidence: 95.8,
-    dqrScore: 1.5,
-    dqrGrade: 'A (AI 自動解析實測單據)',
+    rawText: customText,
+    confidence: null,
+    dqrScore: null,
+    dqrGrade: '待覆核',
     activityValue: val,
     activityUnit,
     emissionFactor: factor,
@@ -528,30 +577,10 @@ function runCopilotAnalysis({ sampleId, customText, customTitle } = {}) {
     debitFinAcc,
     creditFinAcc,
     steps: [
-      {
-        agent: 'Agent 1 · 憑證擷取代理人 (OCR & NER)',
-        durationMs: 310,
-        status: 'verified',
-        output: `由非結構化文字自動擷取活動數據：${val.toLocaleString()} ${activityUnit}，識別範疇為 ${scope}。`
-      },
-      {
-        agent: 'Agent 2 · 係數檢索代理人 (RAG Factor Matcher)',
-        durationMs: 265,
-        status: 'verified',
-        output: `匹配係數 ${factor} ${factorUnit}（來源：${factorSource}），即時計算排放當量 = ${tCO2e} tCO2e。`
-      },
-      {
-        agent: 'Agent 3 · 稽核與 DQR 評等代理人 (ISO 14064 Auditor)',
-        durationMs: 225,
-        status: 'verified',
-        output: '通過邊界合規性、單位量綱與防重複稽核；評定 DQR = 1.5（A 級），綜合信心分數 95.8%。'
-      },
-      {
-        agent: 'Agent 4 · 雙式碳分錄映射代理人 (Carbon Ledger Mapper)',
-        durationMs: 185,
-        status: 'verified',
-        output: `自動映射雙式碳分錄：Dr. ${debitCarbonAcc} ${tCO2e} tCO2e / Cr. ${creditCarbonAcc} ${tCO2e} tCO2e。`
-      }
+      { agent: '活動量擷取', output: `${val.toLocaleString()} ${activityUnit}，歸類為 ${scope}。` },
+      { agent: '係數試算', output: `${factorSource}，排放量 ${tCO2e} tCO2e。` },
+      { agent: '人工覆核', output: '請核對活動量、物料、係數與金額。噸數假設為鋼材，公升假設為柴油，金額依示範單價估算。' },
+      { agent: '雙式分錄', output: `借 ${debitCarbonAcc}，貸 ${creditCarbonAcc}。` }
     ]
   };
 }
@@ -572,6 +601,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         status: 'ok',
         service: 'CarbonLedger AI-ERP',
+        pid: process.pid,
         version: '2.0.0-competition',
         company: COMPANY.name,
         ledgerBalanced: computeTrialBalance().balanced,
@@ -582,12 +612,8 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/dashboard' && req.method === 'GET') {
       const trialBalance = computeTrialBalance();
       const bom = buildBomAnalysis();
-      const extraTCO2e = round2(
-        ledgerEntries
-          .slice(INITIAL_LEDGER_ENTRIES.length)
-          .reduce((acc, e) => acc + (Number(e.carbonEntry.tCO2e) || 0), 0)
-      );
-      const liveTotal = round2(BASELINE_2026.total + extraTCO2e);
+      const { monthlyTrajectory, totals, liveTotal } = liveInventory();
+      const extraTCO2e = round2(liveTotal - BASELINE_2026.total);
       const cbamFullSavingNTD = Math.round(
         COMPANY.cbamAvoidedTonsPerYear * COMPANY.etsPriceEUR * COMPANY.fxRateEURtoTWD
       );
@@ -601,9 +627,7 @@ const server = http.createServer(async (req, res) => {
         kpis: {
           totalEmissions: BASELINE_2026.total,
           liveTotalEmissions: liveTotal,
-          scope1: BASELINE_2026.scope1,
-          scope2: BASELINE_2026.scope2,
-          scope3: BASELINE_2026.scope3,
+          ...totals,
           cbamAvoidedTons: COMPANY.cbamAvoidedTonsPerYear,
           cbamAnnualSavingNTD: cbamFullSavingNTD,
           cbamInitialCashBenefitNTD: COMPANY.cbamInitialCashBenefitNTD,
@@ -617,7 +641,7 @@ const server = http.createServer(async (req, res) => {
           npv6PctNTD: COMPANY.npv6PctNTD,
           irrPct: COMPANY.irrPct
         },
-        monthlyTrajectory: MONTHLY_TRAJECTORY,
+        monthlyTrajectory,
         alerts: ALERTS,
         trialBalance,
         skuSummary: bom.items.map((s) => ({
@@ -644,12 +668,28 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/ledger/entries' && req.method === 'POST') {
       const body = await parseBody(req);
-      const docType = ['PO', 'WO', 'SO'].includes(body.docType) ? body.docType : 'PO';
-      const sku = body.sku || 'SKU-BOLT-M12';
-      const qty = Math.max(0.1, Number(body.quantity) || 20);
-      const unitEmission = Math.max(0.01, Number(body.unitEmission) || 1.58);
-      const tCO2e = body.tCO2e ? round2(Number(body.tCO2e)) : round2(qty * unitEmission);
-      const amountNTD = Math.max(1000, Math.round(Number(body.amountNTD) || qty * 52000));
+      const docType = body.docType;
+      if (!['PO', 'WO', 'SO'].includes(docType)) throw new RequestError('請選擇單據類型');
+      const sku = body.sku ?? 'SKU-BOLT-M12';
+      if (!SKUS.some(s => s.sku === sku)) throw new RequestError('未知的 SKU');
+      const qty = positive(body.quantity, '數量');
+      const unitEmission = positive(body.unitEmission, '排放係數');
+      const tCO2e = round2(qty * unitEmission);
+      if (body.tCO2e !== undefined && body.tCO2e !== tCO2e) throw new RequestError('排放量與數量乘係數不符');
+      const amountNTD = Math.round(positive(body.amountNTD ?? qty * 52000, '金額'));
+      const date = body.date ?? '2026-12-28';
+      if (typeof date !== 'string' || !/^2026-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date))
+          || new Date(date).toISOString().slice(0, 10) !== date) throw new RequestError('請提供有效的 2026 年日期');
+      let erpDocNo = body.erpDocNo;
+      if (erpDocNo === undefined) {
+        let seq = entrySeq;
+        do { erpDocNo = `${docType}-2026-${seq++}`; }
+        while (ledgerEntries.some(e => e.erpDocNo === erpDocNo));
+      }
+      if (typeof erpDocNo !== 'string' || !/^[A-Za-z0-9_-]{1,60}$/.test(erpDocNo)) throw new RequestError('單號限英數、底線或連字號');
+      if (body.counterparty !== undefined && (typeof body.counterparty !== 'string' || !body.counterparty.trim() || body.counterparty.length > 120)) {
+        throw new RequestError('請填寫 120 字內的往來對象');
+      }
 
       const templates = {
         PO: {
@@ -678,36 +718,14 @@ const server = http.createServer(async (req, res) => {
         }
       };
       const tpl = templates[docType];
-      const newId = `CL-2026-${entrySeq++}`;
-      const newEntry = {
-        id: newId,
-        date: body.date || '2026-12-28',
-        erpDocNo: body.erpDocNo || `${docType}-2026-${entrySeq}`,
-        docType,
-        docTypeLabel: body.docTypeLabel || tpl.docTypeLabel,
-        counterparty: body.counterparty || (docType === 'PO' ? '豐興鋼鐵 (EAF 低碳料)' : docType === 'WO' ? '岡山二廠智慧產線' : '歐洲工業客戶 (EU CBAM)'),
-        sku,
-        summary: body.summary || `${tpl.docTypeLabel} ${sku} 共 ${qty} 噸（自動計算碳分錄 ${tCO2e} tCO2e）`,
-        scope: body.scope || tpl.scope,
-        dqr: body.dqr || 'DQR 1.2',
-        financialEntry: {
-          debitAcc: body.debitFinAcc || tpl.debitFinAcc,
-          creditAcc: body.creditFinAcc || tpl.creditFinAcc,
-          amountNTD
-        },
-        carbonEntry: {
-          debitAcc: body.debitCarbonAcc || tpl.debitCarbonAcc,
-          creditAcc: body.creditCarbonAcc || tpl.creditCarbonAcc,
-          tCO2e
-        },
-        status: '已過帳',
-        source: body.source || '即時模擬單據'
-      };
-
-      ledgerEntries = [newEntry, ...ledgerEntries];
-      return sendJson(res, 201, {
-        entry: newEntry,
-        trialBalance: computeTrialBalance()
+      return postEntry(res, {
+        date, erpDocNo: erpDocNo.toUpperCase(), docType, docTypeLabel: tpl.docTypeLabel,
+        counterparty: body.counterparty?.trim() || '模擬交易',
+        sku, summary: `${tpl.docTypeLabel} ${sku} · ${qty} 噸 × ${unitEmission} tCO2e/噸`,
+        scope: tpl.scope, dqr: '人工輸入',
+        financialEntry: { debitAcc: tpl.debitFinAcc, creditAcc: tpl.creditFinAcc, amountNTD },
+        carbonEntry: { debitAcc: tpl.debitCarbonAcc, creditAcc: tpl.creditCarbonAcc, tCO2e },
+        status: '已過帳', source: '即時模擬單據'
       });
     }
 
@@ -732,41 +750,29 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/copilot/analyze' && req.method === 'POST') {
       const body = await parseBody(req);
-      return sendJson(res, 200, runCopilotAnalysis(body));
+      const draft = runCopilotAnalysis(body);
+      positive(draft.calculatedTCO2e, '排放量（四捨五入至小數第二位）');
+      positive(draft.amountNTD, '金額');
+      const draftId = randomUUID();
+      if (drafts.size >= 100) drafts.delete(drafts.keys().next().value);
+      drafts.set(draftId, draft);
+      return sendJson(res, 200, { ...draft, draftId });
     }
 
     if (pathname === '/api/copilot/approve' && req.method === 'POST') {
-      const body = await parseBody(req);
-      const newId = `CL-2026-${entrySeq++}`;
-      const tCO2e = round2(Number(body.calculatedTCO2e) || 72.5);
-      const newEntry = {
-        id: newId,
-        date: '2026-12-28',
-        erpDocNo: body.erpDocNo || `AI-AP-${entrySeq}`,
-        docType: body.docType || 'PO',
-        docTypeLabel: body.docTypeLabel || 'AI 憑證過帳',
-        counterparty: body.vendor || 'AI 核准供應商憑證',
-        sku: body.sku || 'SKU-BOLT-M12',
-        summary: `[AI 多代理人核准] ${body.title || '企業能源/材質憑證'}（${body.activityValue || ''} ${body.activityUnit || ''}，信心 ${body.confidence || 98}%）`,
-        scope: body.scope || 'Scope 2',
-        dqr: `DQR ${body.dqrScore || 1.2}`,
-        financialEntry: {
-          debitAcc: body.debitFinAcc || '5121 製造費用',
-          creditAcc: body.creditFinAcc || '2171 應付費用',
-          amountNTD: Math.round(Number(body.amountNTD) || 1000000)
-        },
-        carbonEntry: {
-          debitAcc: body.debitCarbonAcc || 'C-1201 在製碳資產',
-          creditAcc: body.creditCarbonAcc || 'C-2201 電力碳負債',
-          tCO2e
-        },
-        status: '已過帳',
-        source: 'AI Copilot 核准'
-      };
-      ledgerEntries = [newEntry, ...ledgerEntries];
-      return sendJson(res, 201, {
-        entry: newEntry,
-        trialBalance: computeTrialBalance()
+      const { draftId } = await parseBody(req);
+      const d = drafts.get(draftId);
+      if (!d) throw new RequestError('請先重新解析憑證，再核准過帳。', 409);
+      drafts.delete(draftId);
+      return postEntry(res, {
+        date: '2026-12-28', erpDocNo: d.erpDocNo, docType: d.docType, docTypeLabel: d.docTypeLabel,
+        counterparty: d.vendor, sku: d.sku, scope: d.scope,
+        summary: `${d.title} · ${d.activityValue} ${d.activityUnit} × ${d.emissionFactor} ${d.factorUnit}`,
+        factorSource: d.factorSource,
+        dqr: d.dqrScore ? `DQR ${d.dqrScore}` : '人工覆核',
+        financialEntry: { debitAcc: d.debitFinAcc, creditAcc: d.creditFinAcc, amountNTD: d.amountNTD },
+        carbonEntry: { debitAcc: d.debitCarbonAcc, creditAcc: d.creditCarbonAcc, tCO2e: d.calculatedTCO2e },
+        status: '已過帳', source: 'Copilot 核准'
       });
     }
 
@@ -777,18 +783,20 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/mrp/export-cbam' && req.method === 'GET') {
       const format = (parsedUrl.searchParams.get('format') || 'csv').toLowerCase();
-      const etsPrice = Number(parsedUrl.searchParams.get('etsPrice')) || 85;
-      const carbonWeight = Number(parsedUrl.searchParams.get('carbonWeight')) || 55;
-      const greenPowerPct = Number(parsedUrl.searchParams.get('greenPowerPct')) || 40;
-      const result = solveGreenMrp({ carbonWeight, etsPrice, greenPowerPct });
-
+      if (!['csv', 'json'].includes(format)) throw new RequestError('請選擇 CSV 或 JSON');
+      const options = {};
+      for (const key of ['etsPrice', 'carbonWeight', 'greenPowerPct', 'fxRate']) {
+        if (parsedUrl.searchParams.has(key)) options[key] = parsedUrl.searchParams.get(key);
+      }
+      const result = solveGreenMrp(options);
       const reportPayload = {
-        declarationStandard: 'EU CBAM Regulation (EU) 2023/956 & Omnibus (EU) 2025/2083 (50t threshold; 2027/09/30 first surrender)',
-        reportingPeriod: '2026-Q4 / Annual Summary',
+        purpose: 'Simulation only. Annual full-price PCF scenario, not a CBAM declaration.',
+        params: result.params,
+        reportingPeriod: '2026 Annual Summary',
         installationOperator: COMPANY.englishName,
         countryOfOrigin: 'TW',
-        etsReferencePriceEUR: etsPrice,
-        fxRateEURtoTWD: COMPANY.fxRateEURtoTWD,
+        etsReferencePriceEUR: result.params.etsPrice,
+        fxRateEURtoTWD: result.params.fxRate,
         totalEuExportTons: COMPANY.euExportTons,
         totalEmbeddedEmissionsTCO2e: result.optimized.totalEmissions,
         estimatedCbamLiabilityNTD: result.optimized.cbamCostNTD,
@@ -803,7 +811,7 @@ const server = http.createServer(async (req, res) => {
         return res.end(JSON.stringify(reportPayload, null, 2));
       }
 
-      const header = 'SKU,Product_Name,CN_Code,EU_Export_Tons,EU_Default_SEE_tCO2e_per_t,Optimized_Actual_SEE_tCO2e_per_t,Total_Embedded_tCO2e,Estimated_CBAM_Cost_NTD';
+      const header = 'SKU,Product_Name,CN_Code,EU_Export_Tons,EU_Default_SEE_tCO2e_per_t,Simulated_PCF_tCO2e_per_t,Total_Embedded_tCO2e,Simulated_Full_Price_Cost_NTD';
       const rows = result.skuPreview.map(
         (p) => `${p.sku},"${p.name}","${p.cnCode}",${p.euAnnualTons},${p.defaultPcf},${p.optimizedPcf},${p.annualEmissions},${p.cbamNTD}`
       );
@@ -838,10 +846,11 @@ const server = http.createServer(async (req, res) => {
       res.end(content);
     });
   } catch (err) {
-    sendJson(res, 500, { error: err.message || 'Internal Server Error' });
+    sendJson(res, err.status || 500, { error: err.message || 'Internal Server Error' });
   }
 });
 
-server.listen(PORT, '127.0.0.1', () => {
+module.exports = server;
+if (require.main === module) server.listen(PORT, '127.0.0.1', () => {
   console.log(`CarbonLedger AI-ERP listening at http://localhost:${PORT}`);
 });

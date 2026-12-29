@@ -20,7 +20,13 @@ build_docx.py
 4. 全文含封面、摘要、目錄、圖表、參考文獻嚴格 ≤ 30 頁（目標 26–29 頁），由本機 Microsoft Word COM 更新目錄與欄位後直接匯出 100% 同步之 .docx 與 .pdf！
 """
 
+import argparse
+from uuid import uuid4
+import zipfile
+from lxml import etree as ET
+import json
 import os
+from pathlib import Path
 import re
 import sys
 import time
@@ -611,7 +617,7 @@ def set_clean_metadata(doc):
     cp.comments = ""
 
 
-def build_docx_file(img_scale=1.0, page_break_on_h1=False, max_img_h=8.0, filter_uncited_refs=True, output_docx=DOCX_OUT):
+def build_docx_file(img_scale=1.0, page_break_on_h1=False, max_img_h=8.0, filter_uncited_refs=True, output_docx=DOCX_OUT, team=None):
     """依 2027 官方範本三段分節架構組裝完整 Word 檔案。"""
     os.makedirs(os.path.dirname(output_docx), exist_ok=True)
 
@@ -626,7 +632,7 @@ def build_docx_file(img_scale=1.0, page_break_on_h1=False, max_img_h=8.0, filter
     doc = sh.create_base_document()
 
     # Section 1：封面頁（不列頁碼）
-    render_cover_page(doc, p1.get("cover", {}))
+    render_cover_page(doc, {**p1.get("cover", {}), **(team or {})})
 
     # Section 2：摘要與目錄（小寫羅馬數字 i, ii...）
     abs_chars = render_abstract_and_toc(doc, p1.get("abstract", {}))
@@ -681,6 +687,27 @@ def build_docx_file(img_scale=1.0, page_break_on_h1=False, max_img_h=8.0, filter
         f"嵌入 {len(all_figs)} 圖 / {len(all_tbls)} 表 / {len(zh_refs)+len(en_refs)} 筆 APA7 文獻"
     )
     return len(all_figs), len(all_tbls), abs_chars, uncited
+
+
+def clean_word_editor(docx_path):
+    """Word sets lastModifiedBy to the local account on save. Keep only the team."""
+    path = Path(docx_path)
+    # Create a sibling so the replacement inherits the destination directory's permissions.
+    output = path.with_name(f".{uuid4()}.tmp")
+    try:
+        with zipfile.ZipFile(path) as src, zipfile.ZipFile(output, "x") as dst:
+            for item in src.infolist():
+                data = src.read(item)
+                if item.filename == "docProps/core.xml":
+                    root = ET.fromstring(data)
+                    editor = root.find("{*}lastModifiedBy")
+                    if editor is not None:
+                        editor.text = "碳鏈智造隊"
+                        data = ET.tostring(root, encoding="UTF-8", xml_declaration=True, standalone=True)
+                dst.writestr(item, data)
+        output.replace(path)
+    finally:
+        output.unlink(missing_ok=True)
 
 
 def word_com_update_and_export(docx_path, pdf_path):
@@ -751,7 +778,6 @@ def word_com_update_and_export(docx_path, pdf_path):
             BitmapMissingFonts=True,
             UseISO19005_1=False,
         )
-        return pages
     finally:
         if doc is not None:
             try:
@@ -762,6 +788,9 @@ def word_com_update_and_export(docx_path, pdf_path):
             word.Quit()
         except Exception:
             pass
+
+    clean_word_editor(abs_docx)
+    return pages
 
 
 def self_audit_deliverables(docx_path, pdf_path, word_pages, abs_chars):
@@ -799,7 +828,7 @@ def self_audit_deliverables(docx_path, pdf_path, word_pages, abs_chars):
     inline_shapes = len(doc.inline_shapes)
     bad_hits = []
     stale_hits = []
-    forbidden = ("TODO", "TBD", "FIXME", "[圖片待匯入", "[插圖]", "競賽投稿格式說明")
+    forbidden = ("[請", "［請", "TODO", "TBD", "FIXME", "[圖片待匯入", "[插圖]", "競賽投稿格式說明")
     stale_nums = ("3,120", "247.5%", "29.4%", "1,810", "1,310", "928 萬", "928萬")
 
     def scan(loc, txt):
@@ -846,7 +875,31 @@ def self_audit_deliverables(docx_path, pdf_path, word_pages, abs_chars):
     }
 
 
+def load_team(path):
+    """Read private cover data. The first member is the team leader."""
+    team = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(team, dict):
+        raise ValueError("請使用 team.example.json 的物件格式")
+    members = team.get("members")
+    if not isinstance(members, list) or not 3 <= len(members) <= 6:
+        raise ValueError("請填寫 3 至 6 名在學成員，組長列第一位")
+    fields = [team.get("school_dept"), team.get("advisor"), *members]
+    if any(not isinstance(x, str) or not x.strip() or re.search(r"[［\[]\s*請|待補|匿名", x) for x in fields):
+        raise ValueError("學校系所、指導教師及所有成員均需填寫，請移除提示文字")
+    return {"school_dept": fields[0].strip(), "advisor": fields[1].strip(),
+            "members": "、".join(name.strip() for name in members)}
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--team", type=Path, help="本機隊伍資料 JSON，組長列第一位")
+    args = parser.parse_args()
+    team = load_team(args.team) if args.team else None
+    folder = Path(ROOT_DIR) / "submission-local" if team else Path(DELIVERABLES_DIR)
+    folder.mkdir(exist_ok=True)
+    docx_out = str(folder / Path(DOCX_OUT).name)
+    pdf_out = str(folder / Path(PDF_OUT).name)
+
     # 多階自動尋優排版參數：嚴格 ≤ 29 頁（留 ≥ 1 頁跨機列印安全餘裕，絕不超 30 頁上限！）
     presets = [
         (0.95, False, 7.6),
@@ -864,24 +917,27 @@ def main():
             page_break_on_h1=h1_brk,
             max_img_h=max_h,
             filter_uncited_refs=True,
-            output_docx=DOCX_OUT,
+            output_docx=docx_out, team=team,
         )
         time.sleep(0.5)
-        pages = word_com_update_and_export(DOCX_OUT, PDF_OUT)
+        pages = word_com_update_and_export(docx_out, pdf_out)
         print(f"[build_docx] preset(scale={sc:.2f}, max_h={max_h}) -> Word COM 總頁數 = {pages} 頁")
         final_pages = pages
         if pages <= 29:
             break
         print(f"[build_docx] 頁數達 {pages} 頁（目標 ≤ 29 頁留安全餘裕），自動調降圖高重編...")
 
-    audit = self_audit_deliverables(DOCX_OUT, PDF_OUT, final_pages, abs_chars)
+    audit = self_audit_deliverables(docx_out, pdf_out, final_pages, abs_chars)
     if audit["word_pages"] > 30:
         print("ERROR: 仍超過 30 頁上限！")
         sys.exit(1)
     if audit["word_pages"] != audit["pdf_pages"]:
         print("ERROR: Word 與 PDF 頁數不一致！")
         sys.exit(1)
-    print(f"SUCCESS: 已依 2027 官方範本產出 100% 同步之 Word 與 PDF（共 {final_pages} 頁）！")
+    if not team:
+        print("草稿已匯出，封面尚未填寫，請勿投稿。請使用 --team 載入本機隊伍資料。")
+    else:
+        print(f"已匯出 Word 與 PDF（{final_pages} 頁）至 {folder}，請執行投稿檢查並逐頁覆核。")
 
 
 if __name__ == "__main__":

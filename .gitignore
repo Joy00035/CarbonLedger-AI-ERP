@@ -20,3 +20,8 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# Local competition submission with personal data
+/report/team.local.json
+/submission-local/
+/validation/local/

@@ -1,5 +1,12 @@
-# CarbonLedger AI-ERP One-Click Startup Script (Windows PowerShell)
+# Use system Node first, or the bundled Node in a local Codex installation.
 $ErrorActionPreference = "Stop"
-$AppDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-Write-Host "Starting CarbonLedger AI-ERP at http://localhost:3721 ..." -ForegroundColor Green
-node "$AppDir\server.js"
+$nodePath = (Get-Command node.exe -ErrorAction SilentlyContinue).Source
+$runtimeFile = Join-Path $HOME ".cache\codex-runtimes\codex-primary-runtime\selected-framework"
+if (-not $nodePath -and (Test-Path -LiteralPath $runtimeFile)) {
+    $runtime = (Get-Content -LiteralPath $runtimeFile -Raw).Trim()
+    $nodePath = Join-Path $runtime "dependencies\node\bin\node.exe"
+}
+if (-not $nodePath -or -not (Test-Path -LiteralPath $nodePath)) {
+    throw "Install Node.js 18 or newer and run this script again."
+}
+& $nodePath (Join-Path $PSScriptRoot "server.js")

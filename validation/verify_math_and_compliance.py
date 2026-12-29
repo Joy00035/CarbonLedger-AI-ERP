@@ -3,7 +3,7 @@
 r"""
 CarbonLedger AI-ERP — Independent Mathematical, Financial, Regulatory & Deliverable Compliance Auditor
 Author: compliance-auditor (Swarm Independent QA)
-Scope: Read-only audit of workspace files; outputs reports only under d:\e化系統\validation\.
+Scope: Read-only audit of workspace files; outputs reports only under validation/.
 
 Usage:
     python verify_math_and_compliance.py --math-only
@@ -19,6 +19,7 @@ import math
 import os
 import re
 import sys
+import unicodedata
 import zipfile
 from dataclasses import dataclass, asdict
 from pathlib import Path
@@ -29,7 +30,7 @@ import xml.etree.ElementTree as ET
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
-ROOT = Path(r"d:\e化系統")
+ROOT = Path(__file__).resolve().parents[1]
 VALIDATION_DIR = ROOT / "validation"
 ASSETS_DIAGRAMS = ROOT / "assets" / "diagrams"
 ASSETS_SCREENSHOTS = ROOT / "assets" / "screenshots"
@@ -65,6 +66,7 @@ FORBIDDEN_PLACEHOLDERS = [
     r"\[圖片",
     r"XXX",
     r"競賽投稿格式說明",
+    r"[［\[]\s*請",
 ]
 
 OFFICIAL_H1_TITLES = [
@@ -558,7 +560,7 @@ def check_images() -> Dict[str, Any]:
 def check_docx_compliance(docx_path: Path) -> Dict[str, Any]:
     """Deep XML inspection of .docx against 2027 Official Template (競賽投稿範本_2027.docx)."""
     res: Dict[str, Any] = {
-        "path": str(docx_path),
+        "path": docx_path.name,
         "exists": docx_path.exists(),
         "ok": False,
         "sections": [],
@@ -598,6 +600,20 @@ def check_docx_compliance(docx_path: Path) -> Dict[str, Any]:
 
         doc_xml = ET.fromstring(zf.read("word/document.xml"))
         styles_xml = ET.fromstring(zf.read("word/styles.xml")) if "word/styles.xml" in names else None
+
+        # Word often splits brackets and instructions into separate runs.
+        cover = {}
+        for row in doc_xml.findall(".//w:tbl/w:tr", ns):
+            cells = ["".join(t.text or "" for t in c.findall(".//w:t", ns)).strip()
+                     for c in row.findall("w:tc", ns)]
+            if len(cells) == 2 and cells[0] in ("團隊名稱", "學校系所", "指導教師", "團隊成員"):
+                cover.setdefault(cells[0], cells[1])
+        # Keep personal data out of the audit logs.
+        missing = [label for label in ("團隊名稱", "學校系所", "指導教師", "團隊成員")
+                   if not cover.get(label) or re.search(r"[［\[]\s*請|待補|匿名", cover[label])]
+        res["missing_cover_fields"] = missing
+        if missing:
+            res["issues"].append("封面待填：" + "、".join(missing))
 
         # 1. Sections, Page Size (A4), Margins (2.0 cm), and 3-section Page Numbering
         def twips_to_cm(val: Optional[str]) -> Optional[float]:
@@ -838,9 +854,8 @@ def check_docx_compliance(docx_path: Path) -> Dict[str, Any]:
                             body_sizes_pt.add(int(sz.attrib[f"{W}val"]) / 2.0)
 
         # Include table text for placeholder & number checks
-        for t in doc_xml.findall(".//w:tbl//w:t", ns):
-            if t.text:
-                full_text_chunks.append(t.text)
+        for cell in doc_xml.findall(".//w:tbl//w:tc", ns):
+            full_text_chunks.append("".join(t.text or "" for t in cell.findall(".//w:t", ns)))
         full_text = "\n".join(full_text_chunks)
 
         # Official Headings check
@@ -861,7 +876,7 @@ def check_docx_compliance(docx_path: Path) -> Dict[str, Any]:
         abs_text = "".join(abstract_paras)
         abs_char_count = len(re.sub(r"\s+", "", abs_text))
         kw_has_dunhao = "、" in keywords_line
-        abs_len_ok = 200 <= abs_char_count <= 380  # official recommends 200-350 chars (slight buffer for English terms)
+        abs_len_ok = 200 <= abs_char_count <= 350
         res["abstract_check"] = {
             "char_count": abs_char_count,
             "recommended_range": "200-350 chars",
@@ -999,20 +1014,63 @@ def check_docx_compliance(docx_path: Path) -> Dict[str, Any]:
             word.Quit()
     except Exception as exc:
         res["word_com_error"] = str(exc)
+        with zipfile.ZipFile(docx_path) as zf:
+            if "docProps/app.xml" in zf.namelist():
+                cached = ET.fromstring(zf.read("docProps/app.xml")).findtext("{*}Pages")
+                if cached and cached.isdigit():
+                    res["cached_pages"] = int(cached)
+        res["issues"].append("無法使用 Word 重新分頁。快取頁數僅供參考，請安裝 Word 與 pywin32 後重驗。")
 
     res["ok"] = len(res["issues"]) == 0
     return res
 
 
+def compare_submission_text(docx_path: Path, pdf_path: Path) -> Dict[str, Any]:
+    """Compare the ordered text of this project's three-section Word export.
+
+    pypdf reads Word's section numbering before the body. Ignore only layout
+    artifacts. Never include personal data or the document text in audit logs.
+    """
+    from pypdf import PdfReader
+
+    def compact(text):
+        return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text))
+
+    def word_text(element):
+        return compact("".join(node.text or "" for node in element.findall(".//{*}t")))
+
+    with zipfile.ZipFile(docx_path) as zf:
+        document = ET.fromstring(zf.read("word/document.xml"))
+    original = word_text(document)
+    headers = [word_text(row) for row in document.findall(".//{*}tr")
+               if row.find("./{*}trPr/{*}tblHeader") is not None]
+    exported = ""
+    for index, page in enumerate(PdfReader(str(pdf_path)).pages):
+        text = compact(page.extract_text() or "")
+        if index in (1, 2):
+            text = text.removeprefix("i" * index)
+            if index == 2:
+                text = re.sub(r"\.{3,}", "", text)
+        elif index >= 3:
+            running = "2027E化系統創意應用競賽—CarbonLedgerAI-ERP競賽作品投稿書"
+            text = text.removeprefix(running + str(index - 2))
+            for header in headers:
+                if header and text.startswith(header) and header in exported:
+                    text = text[len(header):]
+                    break
+        exported += text
+    return {"matches": bool(original) and original == exported,
+            "docx_chars": len(original), "pdf_chars": len(exported)}
+
+
 def check_pdf_compliance(pdf_path: Path, expected_pages: Optional[int]) -> Dict[str, Any]:
     """Check PDF exists, page count <= 30, matches DOCX page count, and has no forbidden placeholders."""
     res: Dict[str, Any] = {
-        "path": str(pdf_path),
+        "path": pdf_path.name,
         "exists": pdf_path.exists(),
         "ok": False,
         "pages": None,
         "matches_docx_pages": None,
-        "anonymity_metadata": {},
         "placeholders_found": [],
         "stale_number_hits": [],
         "issues": [],
@@ -1059,6 +1117,8 @@ def check_pdf_compliance(pdf_path: Path, expected_pages: Optional[int]) -> Dict[
             if res["pages"] != expected_pages:
                 res["issues"].append(f"PDF pages ({res['pages']}) != DOCX pages ({expected_pages})!")
 
+    if not text_all.strip():
+        res["issues"].append("無法擷取 PDF 文字，請安裝 pypdf 或 PyMuPDF 並確認檔案可讀。")
     if text_all:
         for pat in FORBIDDEN_PLACEHOLDERS:
             m = re.findall(pat, text_all)
@@ -1084,7 +1144,7 @@ def check_pdf_compliance(pdf_path: Path, expected_pages: Optional[int]) -> Dict[
 def check_pptx_compliance(pptx_path: Path) -> Dict[str, Any]:
     """Inspect PPTX slide count, embedded images, speaker notes, placeholders, and stale numbers."""
     res: Dict[str, Any] = {
-        "path": str(pptx_path),
+        "path": pptx_path.name,
         "exists": pptx_path.exists(),
         "ok": False,
         "slide_count": 0,
@@ -1182,7 +1242,7 @@ def scan_workspace_for_stale_numbers() -> Dict[str, Any]:
 
 def find_deliverable(pattern: str) -> Path:
     if DELIVERABLES_DIR.exists():
-        matches = sorted(DELIVERABLES_DIR.glob(pattern))
+        matches = sorted(p for p in DELIVERABLES_DIR.glob(pattern) if not p.name.startswith("~$"))
         if matches:
             return matches[0]
     return DELIVERABLES_DIR / pattern.replace("*", "MISSING")
@@ -1192,8 +1252,11 @@ def write_audit_markdown(math_res: Dict[str, Any], comp_res: Optional[Dict[str, 
     lines: List[str] = []
     lines.append("# CarbonLedger AI-ERP 獨立數學模型、法規公式與交付物合規稽核報告")
     lines.append("")
+    if comp_res is not None and not comp_res["overall_pass"]:
+        lines.append("> **檢查未通過，請勿直接投稿。** 請查看第 3 節，封面資料須由團隊核對。")
+        lines.append("")
     lines.append(f"- 稽核時間：`{math_res['timestamp']}`")
-    lines.append(f"- 稽核腳本：`d:\\e化系統\\validation\\verify_math_and_compliance.py`")
+    lines.append(f"- 稽核腳本：`validation/verify_math_and_compliance.py`")
     lines.append("")
 
     # 1. Executive Summary
@@ -1284,8 +1347,10 @@ def write_audit_markdown(math_res: Dict[str, Any], comp_res: Optional[Dict[str, 
         dx = comp_res["docx"]
         lines.append(f"### 3.2 初賽 Word 檔（`.docx`）合規檢查 — `{'PASS' if dx['ok'] else 'FAIL'}`")
         lines.append(f"- 檔案：`{dx['path']}`")
+        if "cached_pages" in dx:
+            lines.append(f"- Word 快取頁數為 {dx['cached_pages']}，未重新分頁。")
         lines.append(f"- Word COM 精確總頁數：`{dx['word_com_pages']}` 頁（規範：≤ 30 頁）")
-        lines.append(f"- 內嵌圖片數量：`{dx['embedded_media_count']}` 張（規範：≥ 12 張）")
+        lines.append(f"- 內嵌圖片數量：`{dx['embedded_media_count']}` 張（專案預期至少 12 張）")
         lines.append(f"- 區段版面配置與三段頁碼：`section_numbering_ok={dx.get('section_numbering_ok')}`；`{json.dumps(dx['sections'], ensure_ascii=False)}`")
         lines.append(f"- 官方 7 大章節＋第 5 章 4 次標題檢查：`{json.dumps(dx.get('official_headings', {}), ensure_ascii=False)}`")
         lines.append(f"- 摘要字數與關鍵字檢查：`{json.dumps(dx.get('abstract_check', {}), ensure_ascii=False)}`")
@@ -1303,7 +1368,7 @@ def write_audit_markdown(math_res: Dict[str, Any], comp_res: Optional[Dict[str, 
         lines.append(f"### 3.3 初賽 PDF 檔（`.pdf`）一致性檢查 — `{'PASS' if pdf['ok'] else 'FAIL'}`")
         lines.append(f"- 檔案：`{pdf['path']}`")
         lines.append(f"- PDF 總頁數：`{pdf['pages']}` 頁；與 DOCX 頁數完全一致：`{pdf['matches_docx_pages']}`")
-        lines.append(f"- PDF 盲審 Metadata 檢查：`{json.dumps(pdf.get('anonymity_metadata', {}), ensure_ascii=False)}`")
+        lines.append(f"- Word 與 PDF 正規化文字比對（不含圖片）：`{json.dumps(pdf.get('text_comparison', {}), ensure_ascii=False)}`")
         lines.append(f"- 殘留佔位符：`{pdf['placeholders_found']}`；舊版未對齊數字：`{pdf.get('stale_number_hits', [])}`")
         if pdf["issues"]:
             lines.append("- 發現問題：")
@@ -1325,7 +1390,7 @@ def write_audit_markdown(math_res: Dict[str, Any], comp_res: Optional[Dict[str, 
         ws_scan = comp_res["workspace_stale_scan"]
         lines.append(f"### 3.5 全工作區舊數字殘留掃描 — `{'PASS' if not ws_scan['stale_hits'] else 'WARNING'}`")
         if not ws_scan["stale_hits"]:
-            lines.append("- ✅ 全工作區（app/、charts/、report/、specs/、deliverables/）零舊版未對齊數字（3,120 / 247.5% 等）殘留！")
+            lines.append("- ✅ 已掃描範圍（app/、charts/、deliverables/）零舊版未對齊數字（3,120 / 247.5% 等）殘留！")
         else:
             for h in ws_scan["stale_hits"]:
                 lines.append(f"- ⚠️ `{h['file']}`：{h['hits']}")
@@ -1339,11 +1404,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="CarbonLedger AI-ERP Math & Compliance Auditor")
     parser.add_argument("--math-only", action="store_true", help="Run only first-principles math & regulatory verification")
     parser.add_argument("--full", action="store_true", help="Run full math + deliverable compliance audit")
+    parser.add_argument("--submission-dir", type=Path, default=DELIVERABLES_DIR,
+                        help="Directory containing the preliminary DOCX and PDF")
+    parser.add_argument("--output-dir", type=Path, default=VALIDATION_DIR)
     args = parser.parse_args()
+    output = args.output_dir.resolve()
 
-    VALIDATION_DIR.mkdir(parents=True, exist_ok=True)
+    output.mkdir(parents=True, exist_ok=True)
     math_res = run_math_and_regulatory_verification()
-    (VALIDATION_DIR / "math_verification.json").write_text(
+    (output / "math_verification.json").write_text(
         json.dumps(math_res, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 
@@ -1355,13 +1424,28 @@ def main() -> int:
 
     comp_res: Optional[Dict[str, Any]] = None
     if args.full or (not args.math_only):
-        docx_path = find_deliverable("*.docx")
-        pdf_path = find_deliverable("*.pdf")
+        base = args.submission_dir.resolve() / "碳鏈智造隊_CarbonLedger_AI-ERP"
+        docx_path = base.with_suffix(".docx")
+        pdf_path = base.with_suffix(".pdf")
         pptx_path = find_deliverable("*.pptx")
 
         img_res = check_images()
         docx_res = check_docx_compliance(docx_path)
         pdf_res = check_pdf_compliance(pdf_path, docx_res.get("word_com_pages"))
+        if docx_path.exists() and pdf_path.exists():
+            try:
+                comparison = compare_submission_text(docx_path, pdf_path)
+                pdf_res["text_comparison"] = comparison
+                if not comparison["matches"]:
+                    pdf_res["issues"].append("Word 與 PDF 文字比對有差異，請核對排版或內容。")
+            except Exception as exc:
+                pdf_res["issues"].append(f"無法比對兩份檔案文字，請確認已安裝 pypdf ({type(exc).__name__})")
+            pdf_res["ok"] = not pdf_res["issues"]
+        for ext, check in [("docx", docx_res), ("pdf", pdf_res)]:
+            files = [p for p in base.parent.glob(f"*.{ext}") if not p.name.startswith("~$")]
+            if len(files) != 1:
+                check["issues"].append(f"投稿資料夾應恰有一份 {ext}，目前有 {len(files)} 份")
+                check["ok"] = False
         pptx_res = check_pptx_compliance(pptx_path)
         ws_scan = scan_workspace_for_stale_numbers()
 
@@ -1379,7 +1463,7 @@ def main() -> int:
                 and len(ws_scan["stale_hits"]) == 0
             ),
         }
-        (VALIDATION_DIR / "compliance_audit.json").write_text(
+        (output / "compliance_audit.json").write_text(
             json.dumps(comp_res, ensure_ascii=False, indent=2), encoding="utf-8"
         )
         print("\n=== DELIVERABLE COMPLIANCE SUMMARY ===")
@@ -1389,8 +1473,8 @@ def main() -> int:
         print(f"PPTX: {'PASS' if pptx_res['ok'] else 'FAIL'} (slides={pptx_res.get('slide_count')}, media={pptx_res.get('embedded_media_count')}, issues={pptx_res.get('issues')})")
         print(f"Stale number scan: {len(ws_scan['stale_hits'])} files with stale hits")
 
-    write_audit_markdown(math_res, comp_res, VALIDATION_DIR / "audit_report.md")
-    print(f"\nAudit report written to: {VALIDATION_DIR / 'audit_report.md'}")
+    write_audit_markdown(math_res, comp_res, output / "audit_report.md")
+    print(f"\nAudit report written to: {output / 'audit_report.md'}")
     if comp_res is not None:
         return 0 if comp_res["overall_pass"] else 1
     return 0
