@@ -1,4 +1,4 @@
-// CarbonLedger AI-ERP — Zero-Dependency Node.js Enterprise Prototype Server
+// CarbonLedger AI-ERP — Node.js 22.13+
 // Launch: node app/server.js  (http://localhost:3721)
 
 const { createHash, randomUUID } = require('node:crypto');
@@ -19,10 +19,20 @@ const {
 const PORT = Number(process.env.PORT) || 3721;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
-// Mutable in-memory ledger state (resets cleanly on server restart)
-const ledgerEntries = [...INITIAL_LEDGER_ENTRIES];
+const { DatabaseSync } = require('node:sqlite');
+const { execFile } = require('node:child_process');
+const dbPath = process.env.CARBON_DB || path.join(__dirname, 'runtime', 'carbonledger-v2.sqlite');
+if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+const db = new DatabaseSync(dbPath);
+db.exec(`CREATE TABLE IF NOT EXISTS posted_entries (
+  seq INTEGER PRIMARY KEY, doc_no TEXT UNIQUE NOT NULL, payload TEXT NOT NULL
+)`);
+const insertEntry = db.prepare('INSERT INTO posted_entries VALUES (?, ?, ?)');
+const ledgerEntries = db.prepare('SELECT payload FROM posted_entries ORDER BY seq DESC').all()
+  .map(row => JSON.parse(row.payload)).concat(INITIAL_LEDGER_ENTRIES);
 const drafts = new Map();
-let entrySeq = 1208;
+const imports = new Map();
+let entrySeq = db.prepare('SELECT COALESCE(MAX(seq), 1207) + 1 AS next FROM posted_entries').get().next;
 
 class RequestError extends Error {
   constructor(message, status = 400) {
@@ -38,15 +48,57 @@ function positive(value, label) {
   return value;
 }
 
+function validateEntries(entries) {
+  const seen = new Set(ledgerEntries.map(e => e.erpDocNo));
+  for (const entry of entries) {
+    if (seen.has(entry.erpDocNo)) throw new RequestError(`單號 ${entry.erpDocNo} 重複，未寫入任何資料。`, 409);
+    seen.add(entry.erpDocNo);
+    positive(entry.carbonEntry.tCO2e, '排放量（四捨五入至小數第二位）');
+    positive(entry.financialEntry.amountNTD, '金額');
+  }
+}
+
+function commitEntries(entries) {
+  validateEntries(entries);
+  const postedAt = new Date().toISOString();
+  const posted = entries.map((e, i) => ({ ...e, id: `CL-2026-${entrySeq + i}`, postedAt }));
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    posted.forEach((entry, i) => insertEntry.run(entrySeq + i, entry.erpDocNo, JSON.stringify(entry)));
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw new RequestError('資料庫寫入失敗，請確認僅啟動一個帳本服務。', 409);
+  }
+  entrySeq += posted.length;
+  ledgerEntries.unshift(...posted.slice().reverse());
+  return posted;
+}
+
 function postEntry(res, entry) {
-  const duplicate = ledgerEntries.find(e => e.erpDocNo === entry.erpDocNo);
-  if (duplicate) throw new RequestError(`單據已過帳至 ${duplicate.id}，請勿重複入帳。`, 409);
-  positive(entry.carbonEntry.tCO2e, '排放量（四捨五入至小數第二位）');
-  positive(entry.financialEntry.amountNTD, '金額');
-  entry.id = `CL-2026-${entrySeq++}`;
-  entry.postedAt = new Date().toISOString();
-  ledgerEntries.unshift(entry);
-  return sendJson(res, 201, { entry, trialBalance: computeTrialBalance() });
+  const [posted] = commitEntries([entry]);
+  return sendJson(res, 201, { entry: posted, trialBalance: computeTrialBalance() });
+}
+
+async function readUpload(req, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw new RequestError('上傳檔案過大', 413);
+    chunks.push(chunk);
+  }
+  if (!size) throw new RequestError('檔案是空的');
+  return Buffer.concat(chunks);
+}
+
+function runLocal(executable, args, input, failure) {
+  return new Promise((resolve, reject) => {
+    const child = execFile(executable, args, { windowsHide: true, timeout: 20000, maxBuffer: 2 ** 20 },
+      (error, output) => error ? reject(new RequestError(failure, 422)) : resolve(output));
+    child.stdin.on('error', () => reject(new RequestError(failure, 422)));
+    child.stdin.end(input);
+  });
 }
 
 // Initial examples illustrate the baseline. Only new external emissions add to it.
@@ -72,6 +124,7 @@ const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.csv': 'text/csv; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon'
@@ -91,16 +144,10 @@ function sendJson(res, status, data) {
 }
 
 async function parseBody(req) {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > 1024 * 1024) throw new RequestError('資料超過 1 MB', 413);
-    chunks.push(chunk);
-  }
+  const raw = await readUpload(req, 1024 * 1024);
   let data;
   try {
-    data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    data = JSON.parse(raw.toString('utf8'));
   } catch {
     throw new RequestError('請提供有效的 JSON');
   }
@@ -475,7 +522,7 @@ function calculateTaiwanCarbonFee({
 }
 
 // Live AI Document Analysis (supports sampleId OR custom pasted document text)
-function runCopilotAnalysis({ sampleId, customText } = {}) {
+function runCopilotAnalysis({ sampleId, customText, verifiedAmount, viaOCR } = {}) {
   if (sampleId) {
     const found = COPILOT_SAMPLES.find((s) => s.id === sampleId);
     if (found) {
@@ -500,13 +547,13 @@ function runCopilotAnalysis({ sampleId, customText } = {}) {
     throw new RequestError('請貼上 1 至 10,000 字的憑證內容');
   }
   const text = customText.normalize('NFKC').trim();
-  const matches = [...text.matchAll(/(?<![\d.,+\-−])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(kWh|度|公噸|噸|(?:metric\s+)?tons?|公升|L)(?![a-z])/gi)];
+  const matches = [...text.matchAll(/(?<![\d.,+\-−])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(k\s*W\s*h|度|公\s*噸|噸|(?:metric\s+)?tons?|公\s*升|L)(?![a-z])/gi)];
   if (matches.length !== 1 || /[-−]\s+\d/.test(text)) {
     throw new RequestError('請只保留一筆正值活動量，並註明 kWh、度、公噸或公升。');
   }
   const [, whole, decimal = '', unit] = matches[0];
   const val = positive(Number(whole.replace(/,/g, '') + decimal), '活動量');
-  const rawUnit = unit.toLowerCase();
+  const rawUnit = unit.toLowerCase().replace(/\s/g, '');
   const fingerprint = createHash('sha256').update(text.replace(/\s+/g, '').toLowerCase()).digest('hex');
 
   let scope = 'Scope 2';
@@ -553,9 +600,15 @@ function runCopilotAnalysis({ sampleId, customText } = {}) {
     amountNTD = Math.round(val * 28.5);
   }
 
+  if (verifiedAmount !== undefined) {
+    if (!Number.isSafeInteger(verifiedAmount)) throw new RequestError('憑證金額請填正整數');
+    amountNTD = positive(verifiedAmount, '憑證金額');
+  }
+  const amountSource = verifiedAmount === undefined ? '示範單價估算' : '人工核對金額';
   return {
+    amountSource,
     id: `CUSTOM-${fingerprint}`,
-    title: '自訂貼上憑證',
+    title: viaOCR === true ? 'OCR 憑證' : '自訂貼上憑證',
     vendor: '自訂輸入憑證來源',
     docType, docTypeLabel,
     erpDocNo: `CUSTOM-${fingerprint.slice(0, 20).toUpperCase()}`,
@@ -579,17 +632,84 @@ function runCopilotAnalysis({ sampleId, customText } = {}) {
     steps: [
       { agent: '活動量擷取', output: `${val.toLocaleString()} ${activityUnit}，歸類為 ${scope}。` },
       { agent: '係數試算', output: `${factorSource}，排放量 ${tCO2e} tCO2e。` },
-      { agent: '人工覆核', output: '請核對活動量、物料、係數與金額。噸數假設為鋼材，公升假設為柴油，金額依示範單價估算。' },
+      { agent: '人工覆核', output: `請核對活動量、物料與係數。噸數假設為鋼材，公升假設為柴油。金額來源為${amountSource}。` },
       { agent: '雙式分錄', output: `借 ${debitCarbonAcc}，貸 ${creditCarbonAcc}。` }
     ]
   };
 }
 
+function makeEntry(body) {
+  const docType = body.docType;
+  if (!['PO', 'WO', 'SO'].includes(docType)) throw new RequestError('請選擇單據類型');
+  const sku = body.sku ?? 'SKU-BOLT-M12';
+  if (!SKUS.some(s => s.sku === sku)) throw new RequestError('未知的 SKU');
+  const qty = positive(body.quantity, '數量');
+  const unitEmission = positive(body.unitEmission, '排放係數');
+  const tCO2e = round2(qty * unitEmission);
+  if (body.tCO2e !== undefined && body.tCO2e !== tCO2e) throw new RequestError('排放量與數量乘係數不符');
+  const amountNTD = Math.round(positive(body.amountNTD ?? qty * 52000, '金額'));
+  const date = body.date ?? '2026-12-28';
+  if (typeof date !== 'string' || !/^2026-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date))
+      || new Date(date).toISOString().slice(0, 10) !== date) throw new RequestError('請提供有效的 2026 年日期');
+  let erpDocNo = body.erpDocNo;
+  if (erpDocNo === undefined) {
+    let seq = entrySeq;
+    do { erpDocNo = `${docType}-2026-${seq++}`; }
+    while (ledgerEntries.some(e => e.erpDocNo === erpDocNo));
+  }
+  if (typeof erpDocNo !== 'string' || !/^[A-Za-z0-9_-]{1,60}$/.test(erpDocNo)) throw new RequestError('單號限英數、底線或連字號');
+  if (body.counterparty !== undefined && (typeof body.counterparty !== 'string' || !body.counterparty.trim() || body.counterparty.length > 120)) {
+    throw new RequestError('請填寫 120 字內的往來對象');
+  }
+
+  const templates = {
+    PO: {
+      docTypeLabel: '採購收料',
+      scope: 'Scope 3',
+      debitFinAcc: '1141 原物料存貨',
+      creditFinAcc: '2141 應付帳款',
+      debitCarbonAcc: 'C-1101 原料碳資產',
+      creditCarbonAcc: 'C-2101 供應鏈碳負債'
+    },
+    WO: {
+      docTypeLabel: '工單耗電',
+      scope: 'Scope 2',
+      debitFinAcc: '5121 製造費用-水電費',
+      creditFinAcc: '2171 應付費用',
+      debitCarbonAcc: 'C-1201 在製碳資產',
+      creditCarbonAcc: 'C-2201 電力碳負債'
+    },
+    SO: {
+      docTypeLabel: '銷貨出貨',
+      scope: 'CBAM 結轉',
+      debitFinAcc: '5111 銷貨成本',
+      creditFinAcc: '1143 製成品存貨',
+      debitCarbonAcc: 'C-5101 銷貨碳成本',
+      creditCarbonAcc: 'C-1301 成品碳資產'
+    }
+  };
+  const tpl = templates[docType];
+  return {
+    date, erpDocNo: erpDocNo.toUpperCase(), docType, docTypeLabel: tpl.docTypeLabel,
+    counterparty: body.counterparty?.trim() || '模擬交易',
+    sku, summary: `${tpl.docTypeLabel} ${sku} · ${qty} 噸 × ${unitEmission} tCO2e/噸`,
+    scope: tpl.scope, dqr: '人工輸入',
+    financialEntry: { debitAcc: tpl.debitFinAcc, creditAcc: tpl.creditFinAcc, amountNTD },
+    carbonEntry: { debitAcc: tpl.debitCarbonAcc, creditAcc: tpl.creditCarbonAcc, tCO2e },
+    status: '已過帳', source: '即時模擬單據'
+  };
+}
+
+
 const server = http.createServer(async (req, res) => {
   try {
     const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const pathname = parsedUrl.pathname;
+    if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host || '')) throw new RequestError('僅接受本機連線', 403);
 
+    if (req.method === 'POST' && req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) {
+      throw new RequestError('拒絕跨站請求', 403);
+    }
     // Favicon clean 204
     if (pathname === '/favicon.ico') {
       res.writeHead(204);
@@ -602,6 +722,7 @@ const server = http.createServer(async (req, res) => {
         status: 'ok',
         service: 'CarbonLedger AI-ERP',
         pid: process.pid,
+        persistent: dbPath !== ':memory:',
         version: '2.0.0-competition',
         company: COMPANY.name,
         ledgerBalanced: computeTrialBalance().balanced,
@@ -660,6 +781,7 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/ledger' && req.method === 'GET') {
       return sendJson(res, 200, {
+        persistent: dbPath !== ':memory:',
         entries: ledgerEntries,
         trialBalance: computeTrialBalance(),
         accounts: CARBON_ACCOUNTS
@@ -668,65 +790,54 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/ledger/entries' && req.method === 'POST') {
       const body = await parseBody(req);
-      const docType = body.docType;
-      if (!['PO', 'WO', 'SO'].includes(docType)) throw new RequestError('請選擇單據類型');
-      const sku = body.sku ?? 'SKU-BOLT-M12';
-      if (!SKUS.some(s => s.sku === sku)) throw new RequestError('未知的 SKU');
-      const qty = positive(body.quantity, '數量');
-      const unitEmission = positive(body.unitEmission, '排放係數');
-      const tCO2e = round2(qty * unitEmission);
-      if (body.tCO2e !== undefined && body.tCO2e !== tCO2e) throw new RequestError('排放量與數量乘係數不符');
-      const amountNTD = Math.round(positive(body.amountNTD ?? qty * 52000, '金額'));
-      const date = body.date ?? '2026-12-28';
-      if (typeof date !== 'string' || !/^2026-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date))
-          || new Date(date).toISOString().slice(0, 10) !== date) throw new RequestError('請提供有效的 2026 年日期');
-      let erpDocNo = body.erpDocNo;
-      if (erpDocNo === undefined) {
-        let seq = entrySeq;
-        do { erpDocNo = `${docType}-2026-${seq++}`; }
-        while (ledgerEntries.some(e => e.erpDocNo === erpDocNo));
-      }
-      if (typeof erpDocNo !== 'string' || !/^[A-Za-z0-9_-]{1,60}$/.test(erpDocNo)) throw new RequestError('單號限英數、底線或連字號');
-      if (body.counterparty !== undefined && (typeof body.counterparty !== 'string' || !body.counterparty.trim() || body.counterparty.length > 120)) {
-        throw new RequestError('請填寫 120 字內的往來對象');
-      }
+      return postEntry(res, makeEntry(body));
+    }
 
-      const templates = {
-        PO: {
-          docTypeLabel: '採購收料',
-          scope: 'Scope 3',
-          debitFinAcc: '1141 原物料存貨',
-          creditFinAcc: '2141 應付帳款',
-          debitCarbonAcc: 'C-1101 原料碳資產',
-          creditCarbonAcc: 'C-2101 供應鏈碳負債'
-        },
-        WO: {
-          docTypeLabel: '工單耗電',
-          scope: 'Scope 2',
-          debitFinAcc: '5121 製造費用-水電費',
-          creditFinAcc: '2171 應付費用',
-          debitCarbonAcc: 'C-1201 在製碳資產',
-          creditCarbonAcc: 'C-2201 電力碳負債'
-        },
-        SO: {
-          docTypeLabel: '銷貨出貨',
-          scope: 'CBAM 結轉',
-          debitFinAcc: '5111 銷貨成本',
-          creditFinAcc: '1143 製成品存貨',
-          debitCarbonAcc: 'C-5101 銷貨碳成本',
-          creditCarbonAcc: 'C-1301 成品碳資產'
+    if (pathname === '/api/erp/preview' && req.method === 'POST') {
+      const input = await readUpload(req, 2 ** 20);
+      const output = await runLocal(process.env.PYTHON || 'python', ['-I', path.join(__dirname, 'import_erp.py')],
+        input, '無法讀取檔案，請確認 Python 3.10+ 和檔案格式。');
+      const data = JSON.parse(output);
+      if (data.error) throw new RequestError(data.error);
+      const entries = data.rows.map(row => {
+        try {
+          for (const field of ['quantity', 'unitEmission', 'amountNTD']) {
+            if (!/^\d+(?:\.\d+)?$/.test(row[field])) throw new RequestError(`${field} 須為數字`);
+            row[field] = Number(row[field]);
+          }
+          if (!Number.isSafeInteger(row.amountNTD)) throw new RequestError('金額須為整數');
+          return { ...makeEntry(row), dqr: '匯入資料', source: 'ERP 批次匯入', factorSource: 'ERP 匯入欄位 unitEmission' };
+        } catch (err) {
+          throw new RequestError(`第 ${row.row} 列：${err.message}`);
         }
-      };
-      const tpl = templates[docType];
-      return postEntry(res, {
-        date, erpDocNo: erpDocNo.toUpperCase(), docType, docTypeLabel: tpl.docTypeLabel,
-        counterparty: body.counterparty?.trim() || '模擬交易',
-        sku, summary: `${tpl.docTypeLabel} ${sku} · ${qty} 噸 × ${unitEmission} tCO2e/噸`,
-        scope: tpl.scope, dqr: '人工輸入',
-        financialEntry: { debitAcc: tpl.debitFinAcc, creditAcc: tpl.creditFinAcc, amountNTD },
-        carbonEntry: { debitAcc: tpl.debitCarbonAcc, creditAcc: tpl.creditCarbonAcc, tCO2e },
-        status: '已過帳', source: '即時模擬單據'
       });
+      validateEntries(entries);
+      const importId = randomUUID();
+      if (imports.size >= 10) imports.delete(imports.keys().next().value);
+      imports.set(importId, entries);
+      return sendJson(res, 200, { importId, entries });
+    }
+
+    if (pathname === '/api/erp/confirm' && req.method === 'POST') {
+      const { importId } = await parseBody(req);
+      const entries = imports.get(importId);
+      if (!entries) throw new RequestError('請重新預覽匯入資料。', 409);
+      commitEntries(entries);
+      imports.delete(importId);
+      return sendJson(res, 201, { count: entries.length, trialBalance: computeTrialBalance() });
+    }
+
+    if (pathname === '/api/copilot/ocr' && req.method === 'POST') {
+      const image = await readUpload(req, 5 * 1024 * 1024);
+      if (image.subarray(0, 2).toString("hex") !== "ffd8" && image.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') {
+        throw new RequestError('請選擇 PNG 或 JPEG');
+      }
+      const language = parsedUrl.searchParams.get('lang') === 'en' ? 'en-US' : 'zh-Hant-TW';
+      const text = await runLocal('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned',
+        '-File', path.join(__dirname, 'ocr.ps1'), '-Language', language], image,
+        '辨識失敗，請確認 Windows OCR 語言套件或改用文字貼上。');
+      if (!text.trim() || text.length > 10000) throw new RequestError('未能擷取有效文字，請裁切後重試。', 422);
+      return sendJson(res, 200, { text: text.trim().replace(/(\d)\s*([,.])\s*(?=\d)/g, '$1$2') });
     }
 
     if (pathname === '/api/bom' && req.method === 'GET') {
@@ -772,7 +883,7 @@ const server = http.createServer(async (req, res) => {
         dqr: d.dqrScore ? `DQR ${d.dqrScore}` : '人工覆核',
         financialEntry: { debitAcc: d.debitFinAcc, creditAcc: d.creditFinAcc, amountNTD: d.amountNTD },
         carbonEntry: { debitAcc: d.debitCarbonAcc, creditAcc: d.creditCarbonAcc, tCO2e: d.calculatedTCO2e },
-        status: '已過帳', source: 'Copilot 核准'
+        status: '已過帳', source: d.amountSource || 'Copilot 核准'
       });
     }
 
@@ -850,6 +961,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+server.on('close', () => db.close());
 module.exports = server;
 if (require.main === module) server.listen(PORT, '127.0.0.1', () => {
   console.log(`CarbonLedger AI-ERP listening at http://localhost:${PORT}`);

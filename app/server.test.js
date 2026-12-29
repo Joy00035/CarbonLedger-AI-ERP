@@ -1,5 +1,6 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+process.env.CARBON_DB = ':memory:'
 const server = require('./server');
 
 let base;
@@ -111,5 +112,73 @@ test('CSV and JSON match current settings including zero, extremes and fractiona
     assert.deepEqual(rows, json.products.map(p => [p.annualEmissions, p.cbamNTD]));
     assert.equal(Number(rows.reduce((sum, [tons]) => sum + tons, 0).toFixed(2)), result.optimized.totalEmissions);
     assert.equal(rows.reduce((sum, [, cost]) => sum + cost, 0), result.optimized.cbamCostNTD);
+  }
+});
+
+test('ERP preview validates every row and confirm rechecks concurrent changes', async () => {
+  const header = 'erpDocNo,date,docType,sku,quantity,unitEmission,amountNTD,counterparty\n';
+  const a = 'T-001,2026-02-01,PO,SKU-BOLT-M12,2,1.58,10000,"Company, Ltd."\n';
+  const b = 'T-002,2026-02-02,WO,SKU-BOLT-M12,2,0.19,2500,工廠\n';
+  async function preview(csv, status) {
+    const res = await fetch(base + '/erp/preview', { method: 'POST', body: header + csv });
+    const json = await res.json();
+    assert.equal(res.status, status, JSON.stringify(json));
+    return json;
+  }
+  const before = await request('/ledger');
+  await preview(a + b.replace('0.19', '-1'), 400);
+  await preview(a + a, 409);
+  const { importId, entries } = await preview(a + b, 200);
+  assert.equal(entries[0].counterparty, 'Company, Ltd.');
+  assert.deepEqual(await request('/ledger'), before);
+  await request('/ledger/entries', { ...transaction, erpDocNo: 'T-002' }, 201);
+  await request('/erp/confirm', { importId }, 409);
+  assert.equal((await request('/ledger')).trialBalance.entryCount, before.trialBalance.entryCount + 1);
+  const retry = await preview(a, 200);
+  await request('/erp/confirm', { importId: retry.importId }, 201);
+  await request('/erp/confirm', { importId: retry.importId }, 409);
+});
+
+test('reviewed amount is retained and images must use supported formats', async () => {
+  const amount = 745;
+  const result = await analyze({ customText: '用電 200 kWh', verifiedAmount: amount, viaOCR: true });
+  assert.equal(result.amountNTD, amount);
+  assert.equal((await approve(result)).entry.financialEntry.amountNTD, amount);
+  await analyze({ customText: '用電 200 kWh', verifiedAmount: -1 }, 400);
+  await request('/copilot/ocr', { invalid: true }, 400);
+});
+
+test('a fresh server instance restores confirmed entries and rejects replays', async t => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'carbonledger-test-'));
+  const previous = process.env.CARBON_DB;
+  process.env.CARBON_DB = path.join(folder, 'test.sqlite');
+  t.after(() => {
+    process.env.CARBON_DB = previous;
+    for (const file of fs.readdirSync(folder)) fs.unlinkSync(path.join(folder, file));
+    fs.rmdirSync(folder);
+  });
+  for (let iteration = 0; iteration < 2; iteration++) {
+    delete require.cache[require.resolve('./server')];
+    const fresh = require('./server');
+    await new Promise(resolve => fresh.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${fresh.address().port}/api`;
+    try {
+      const preview = await fetch(url + '/erp/preview', {
+        method: 'POST', body: fs.readFileSync(path.join(__dirname, 'public', 'erp-template.csv'))
+      });
+      assert.equal(preview.status, iteration ? 409 : 200);
+      if (!iteration) {
+        const { importId } = await preview.json();
+        const confirmed = await fetch(url + '/erp/confirm', { method: 'POST', body: JSON.stringify({ importId }) });
+        assert.equal(confirmed.status, 201);
+      }
+      const dashboard = await fetch(url + '/dashboard').then(r => r.json());
+      assert.equal(dashboard.baseline.newPostedTCO2e, 44.4);
+      assert.equal(dashboard.trialBalance.entryCount, 10);
+    } finally {
+      await new Promise(resolve => fresh.close(resolve));
+    }
   }
 });

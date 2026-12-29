@@ -1,0 +1,4 @@
+﻿erpDocNo,date,docType,sku,quantity,unitEmission,amountNTD,counterparty
+ERP-PO-001,2026-11-12,PO,SKU-BOLT-M12,25,1.58,1300000,Steel A
+ERP-WO-001,2026-11-14,WO,SKU-FLANGE-AL6061,10,0.49,1450000,Line B
+ERP-SO-001,2026-11-18,SO,SKU-NUT-S45C,5,1.48,260000,Buyer C

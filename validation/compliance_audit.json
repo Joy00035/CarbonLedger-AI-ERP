@@ -69,7 +69,7 @@
       {
         "file": "ss02_carbon_ledger.png",
         "exists": true,
-        "size_kb": 860.1,
+        "size_kb": 863.4,
         "dimensions": "2880x1800",
         "is_blank": false,
         "ok": true,
@@ -87,7 +87,7 @@
       {
         "file": "ss04_ai_copilot.png",
         "exists": true,
-        "size_kb": 634.1,
+        "size_kb": 637.5,
         "dimensions": "2880x1800",
         "is_blank": false,
         "ok": true,
@@ -332,8 +332,8 @@
     },
     "text_comparison": {
       "matches": true,
-      "docx_chars": 33999,
-      "pdf_chars": 33999
+      "docx_chars": 34163,
+      "pdf_chars": 34163
     }
   },
   "pptx": {

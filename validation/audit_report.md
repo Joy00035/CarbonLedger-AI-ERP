@@ -2,7 +2,7 @@
 
 > **檢查未通過，請勿直接投稿。** 請查看第 3 節，封面資料須由團隊核對。
 
-- 稽核時間：`2026-12-29T18:59:00`
+- 稽核時間：`2026-12-29T22:13:49`
 - 稽核腳本：`validation/verify_math_and_compliance.py`
 
 ## 1. 核心數學與法規驗算總結（統一精確數值基準表）
@@ -74,9 +74,9 @@
 | 架構分析圖 | fig05_pareto_optimization.png | True | 4620x2160 | 901.4 | PASS |
 | 架構分析圖 | fig06_cbam_sensitivity_roi.png | True | 4620x2160 | 909.6 | PASS |
 | 系統截圖 | ss01_dashboard.png | True | 2880x1800 | 648.3 | PASS |
-| 系統截圖 | ss02_carbon_ledger.png | True | 2880x1800 | 860.1 | PASS |
+| 系統截圖 | ss02_carbon_ledger.png | True | 2880x1800 | 863.4 | PASS |
 | 系統截圖 | ss03_bom_pcf.png | True | 2880x1800 | 713.2 | PASS |
-| 系統截圖 | ss04_ai_copilot.png | True | 2880x1800 | 634.1 | PASS |
+| 系統截圖 | ss04_ai_copilot.png | True | 2880x1800 | 637.5 | PASS |
 | 系統截圖 | ss05_green_mrp.png | True | 2880x1800 | 640.2 | PASS |
 | 系統截圖 | ss06_taiwan_carbon_fee.png | True | 2880x1800 | 634.4 | PASS |
 
@@ -98,7 +98,7 @@
 ### 3.3 初賽 PDF 檔（`.pdf`）一致性檢查 — `FAIL`
 - 檔案：`碳鏈智造隊_CarbonLedger_AI-ERP.pdf`
 - PDF 總頁數：`29` 頁；與 DOCX 頁數完全一致：`True`
-- Word 與 PDF 正規化文字比對（不含圖片）：`{"matches": true, "docx_chars": 33999, "pdf_chars": 33999}`
+- Word 與 PDF 正規化文字比對（不含圖片）：`{"matches": true, "docx_chars": 34163, "pdf_chars": 34163}`
 - 殘留佔位符：`[{'pattern': '[［\\[]\\s*請', 'count': 3}]`；舊版未對齊數字：`[]`
 - 發現問題：
   - ❌ Forbidden placeholder in PDF: [［\[]\s*請 (3x)

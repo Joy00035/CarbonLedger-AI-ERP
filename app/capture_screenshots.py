@@ -43,6 +43,7 @@ def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
     env = os.environ.copy()
+    env["CARBON_DB"] = ":memory:"
     env["PORT"] = str(PORT)
 
     proc = subprocess.Popen(
@@ -63,6 +64,8 @@ def main() -> int:
         health = wait_for_server(proc)
         if proc.poll() is not None or health.get("pid") != proc.pid:
             raise RuntimeError("Capture port already in use. Set CAPTURE_PORT to a free port.")
+        if health.get("persistent") is not False:
+            raise RuntimeError("Refusing to run posting tests against a persistent ledger")
         checks.append(f"GET /api/health -> {health['status']} (balanced={health['ledgerBalanced']})")
 
         with sync_playwright() as p:

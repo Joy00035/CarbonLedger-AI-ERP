@@ -14,7 +14,7 @@ const VIEW_META = {
   },
   ledger: {
     title: '雙式碳帳本與 ERP 交易中心 (Double-Entry Carbon Ledger)',
-    subtitle: 'ERP 交易單據同步產生「財務傳票 + 借貸平衡碳分錄」，支援即時模擬過帳與試算表稽核'
+    subtitle: 'ERP 交易單據同步產生「財務傳票 + 借貸平衡碳分錄」，支援ERP 批次匯入與試算表稽核'
   },
   bom: {
     title: '多階 BOM 碳足跡與碳調整毛利分析 (Multi-Level BOM PCF)',
@@ -47,6 +47,9 @@ const state = {
   copilotCustomMode: false,
   customText: '台電高壓契約電費補充帳單\n廠區：銳鋒精密岡山一廠熱處理區\n計費月份：2026/12\n實測總用電度數：128,000 kWh\n應繳金額：NT$499,200',
   analysisVersion: 0,
+  voucherURL: null,
+  voucherAmount: '',
+  ocrLang: 'zh',
   mrpParams: { carbonWeight: 65, etsPrice: 85, greenPowerPct: 40 },
   mrpResult: null,
   twFeeParams: { mode: 'group', emissionsTCO2e: 32000, highCarbonLeakage: false, etsPriceEUR: 85 },
@@ -260,6 +263,55 @@ function renderDashboard() {
 // =========================================================================
 // VIEW 2: DOUBLE-ENTRY CARBON LEDGER
 // =========================================================================
+function bindImport(container) {
+  const file = container.querySelector('#erpFile');
+  const status = container.querySelector('#erpStatus');
+  const preview = container.querySelector('#erpPreview');
+  const confirm = container.querySelector('#erpConfirm');
+  let importId;
+  file.onchange = async () => {
+    importId = null;
+    preview.replaceChildren();
+    confirm.style.display = 'none';
+    const input = file.files[0];
+    if (!input) return;
+    file.disabled = true;
+    status.textContent = '正在驗證資料…';
+    try {
+      const result = await api('/api/erp/preview', { method: 'POST', body: input, headers: { 'Content-Type': 'application/octet-stream' } });
+      importId = result.importId;
+      const added = result.entries.reduce((sum, e) => sum + (e.docType === 'SO' ? 0 : e.carbonEntry.tCO2e), 0);
+      status.textContent = `待確認 ${result.entries.length} 筆 · 組織排放增加 ${added.toFixed(2)} tCO2e（出貨只結轉）`;
+      preview.innerHTML = `<table><thead><tr><th>日期</th><th>單號</th><th>對象</th><th>交易摘要</th><th>金額</th><th>碳當量</th></tr></thead>
+        <tbody>${result.entries.map(e => `<tr><td>${e.date}</td><td>${e.erpDocNo}</td>
+        <td>${escapeHtml(e.counterparty)}</td><td>${escapeHtml(e.summary)}</td>
+        <td>${fmtNTD(e.financialEntry.amountNTD)}</td><td>${e.carbonEntry.tCO2e}</td></tr>`).join('')}</tbody></table>`;
+      confirm.style.display = 'inline-flex';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      file.disabled = false;
+      file.value = '';
+    }
+  };
+  confirm.onclick = async () => {
+    if (!importId) return;
+    confirm.disabled = file.disabled = true;
+    try {
+      const result = await api('/api/erp/confirm', { method: 'POST', body: JSON.stringify({ importId }) });
+      importId = null;
+      await refreshLedgerAndDashboard();
+      renderLedger();
+      showToast(`已匯入 ${result.count} 筆 ERP 單據`);
+    } catch (error) {
+      status.textContent = error.message;
+      confirm.style.display = 'none';
+    } finally {
+      confirm.disabled = file.disabled = false;
+    }
+  };
+}
+
 function renderLedger() {
   const data = state.ledger;
   if (!data) return;
@@ -354,6 +406,17 @@ function renderLedger() {
       </div>
     </div>
 
+    <details class="card upload-panel" id="erpPanel">
+      <summary>批次匯入 ERP 單據 · CSV / Excel</summary>
+      <p>請使用 UTF-8 CSV 或單張工作表 XLSX（最多 500 筆、1 MB）。日期欄使用文字 YYYY-MM-DD，數量為公噸，係數為 tCO2e/噸。整批確認後才會寫入。</p>
+      <div class="upload-actions">
+        <a href="/erp-template.csv" download class="btn btn-secondary btn-sm">下載 CSV 範本</a>
+        <input aria-label="選擇 ERP 檔案" id="erpFile" type="file" accept=".csv,.xlsx">
+      </div>
+      <p role="status" id="erpStatus"></p>
+      <div id="erpPreview" class="table-wrap"></div>
+      <button class="btn btn-primary" id="erpConfirm" style="display:none">確認整批過帳</button>
+    </details>
     <div class="grid-2 ledger-split">
       <div class="card">
         <div class="card-header">
@@ -386,7 +449,7 @@ function renderLedger() {
           <div class="card-header" style="margin-bottom:8px;">
             <div>
               <h2 class="card-title">+ 即時新增 ERP 模擬單據並過帳</h2>
-              <div class="card-sub">輸入單據後自動產生借貸平衡碳分錄並更新試算表</div>
+              <div class="card-sub">${data.persistent ? "SQLite 本機保存，重啟後保留分錄" : "演示模式，重啟後清除分錄"}</div>
             </div>
           </div>
           <form id="newLedgerForm" class="form-grid">
@@ -444,6 +507,8 @@ function renderLedger() {
       </div>
     </div>
   `;
+
+  bindImport(container);
 
   // Auto-suggest EF when docType or SKU changes
   const fDocType = document.getElementById('fDocType');
@@ -751,8 +816,8 @@ function renderCopilot() {
       ${sampleButtons}
       <button class="sku-tab ${state.copilotCustomMode ? 'active' : ''}" id="btnCustomDocMode" style="min-width:130px;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;">
         <span style="font-size:16px;color:#059669;">＋</span>
-        <span style="font-weight:800;font-size:12.5px;margin-top:2px;">自訂貼上憑證</span>
-        <span class="muted" style="font-size:10.5px;">支援即時解析</span>
+        <span style="font-weight:800;font-size:12.5px;margin-top:2px;">圖片辨識／貼上憑證</span>
+        <span class="muted" style="font-size:10.5px;">Windows 本機 OCR</span>
       </button>
     </div>
 
@@ -766,6 +831,16 @@ function renderCopilot() {
           <span class="badge blue">${state.copilotCustomMode ? '單筆活動量' : '模擬範例'}</span>
         </div>
 
+        ${state.copilotCustomMode ? `
+        <div class="upload-actions">
+          <select id="ocrLang" aria-label="辨識語言"><option value="zh">繁體中文</option><option value="en" ${state.ocrLang === "en" ? "selected" : ""}>English</option></select>
+          <input id="ocrFile" type="file" accept="image/png,image/jpeg" aria-label="選擇憑證圖片">
+        </div>
+        <div id="ocrStatus" role="status" class="muted">PNG / JPG 上限 5 MB。請核對原圖並修正文字，只保留一個活動量。</div>
+        ${state.voucherURL ? `<img alt="待核對的憑證" class="voucher-image" src="${state.voucherURL}">` : ''}` : ''}
+        ${state.copilotCustomMode ? `<label class="form-label">核對後金額（NT$，留空依示範單價估算）
+          <input id="voucherAmount" class="form-input" type="number" min="1" step="1" placeholder="請對照原始憑證輸入" value="${state.voucherAmount}">
+        </label>` : ''}
         <textarea id="copilotTextarea" class="form-textarea" rows="13" maxlength="10000" ${state.copilotCustomMode ? '' : 'readonly'}></textarea>
 
         <div style="display:flex;gap:8px;">
@@ -842,6 +917,48 @@ function renderCopilot() {
 
   const textarea = document.getElementById('copilotTextarea');
   textarea.value = state.copilotCustomMode ? state.customText : activeSample.rawText;
+  const upload = container.querySelector('#ocrFile');
+  if (upload) upload.onchange = async () => {
+    const file = upload.files[0];
+    if (!file) return;
+    const version = ++state.analysisVersion;
+    const lang = container.querySelector('#ocrLang').value;
+    state.ocrLang = lang;
+    state.voucherAmount = '';
+    if (state.voucherURL) URL.revokeObjectURL(state.voucherURL);
+    state.voucherURL = URL.createObjectURL(file);
+    state.customText = '';
+    state.copilotResult = null;
+    renderCopilot();
+    const message = container.querySelector('#ocrStatus');
+    const field = container.querySelector('#copilotTextarea');
+    const run = container.querySelector('#btnRunCopilot');
+    field.disabled = run.disabled = container.querySelector('#voucherAmount').disabled = true;
+    message.textContent = '本機辨識中…';
+    try {
+      const result = await api(`/api/copilot/ocr?lang=${lang}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file
+      });
+      if (version !== state.analysisVersion) return;
+      state.customText = result.text;
+      renderCopilot();
+    } catch (error) {
+      message.textContent = error.message;
+      if (message.isConnected) container.querySelector("#voucherAmount").disabled = false;
+    } finally {
+      field.disabled = run.disabled = false;
+    }
+  };
+  const amount = container.querySelector('#voucherAmount');
+  if (amount) amount.oninput = () => {
+    state.voucherAmount = amount.value;
+    state.analysisVersion++;
+    if (state.copilotResult) {
+      state.copilotResult = null;
+      renderCopilot();
+      container.querySelector('#voucherAmount').focus();
+    }
+  };
   textarea.addEventListener('input', () => {
     state.customText = textarea.value;
     state.analysisVersion++;
@@ -856,7 +973,10 @@ function renderCopilot() {
 
   async function analyze() {
     const version = ++state.analysisVersion;
-    const payload = state.copilotCustomMode ? { customText: state.customText } : { sampleId: state.selectedSampleId };
+    const payload = state.copilotCustomMode ? {
+      customText: state.customText, viaOCR: Boolean(state.voucherURL),
+      verifiedAmount: state.voucherAmount ? Number(state.voucherAmount) : undefined
+    } : { sampleId: state.selectedSampleId };
     state.copilotResult = null;
     renderCopilot();
     try {

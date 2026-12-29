@@ -34,7 +34,7 @@ python validation/verify_math_and_compliance.py --full --submission-dir submissi
   - `碳鏈智造隊_CarbonLedger_AI-ERP.pdf`（同版 Word 匯出，封面待填）
   - `決賽簡報_CarbonLedger_AI-ERP.pptx`（15 頁 16:9 寬螢幕簡報＋完整講者備忘稿）
   - `決賽演示腳本與評審QA防禦手冊.md`（10 分鐘分秒腳本＋12 題評審 QA 防禦）
-- `app/`：CarbonLedger AI-ERP 全端系統原型（零外部依賴，11 支 REST API）
+- `app/`：CarbonLedger AI-ERP 全端系統原型（14 支 REST API）
 - `assets/`：6 張 300 DPI 系統架構與量化分析圖（`diagrams/`）＋ 6 張 2x 實機截圖（`screenshots/`）
 - `charts/`：圖表與架構圖產製腳本
 - `report/`：Word/PDF 與 PPTX 自動化編排建置腳本及章節內容模組
@@ -45,7 +45,8 @@ python validation/verify_math_and_compliance.py --full --submission-dir submissi
 
 ```powershell
 node app\server.js
-# 或直接執行 .\app\start.ps1
+# 或使用本機 PowerShell 啟動（可自動尋找 Codex 隨附的 Node）
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\app\start.ps1
 ```
 
 啟動後於瀏覽器開啟：`http://localhost:3721`
@@ -53,7 +54,17 @@ node app\server.js
 
 ## 驗證與展示
 
-執行環境為 Node.js 18 以上。伺服器只監聽本機，資料存於記憶體。預演後重啟伺服器並重新整理頁面，即可回到 7 筆初始分錄。
+使用 Node.js 22.13 以上，建議 24。服務只監聽本機。帳本預設寫入 `app/runtime/carbonledger-v2.sqlite`，重啟後保留。此版本僅供單機單程序使用，沒有身分驗證，請使用去識別化資料。舊資料庫不會自動匯入。可用 `CARBON_DB` 指定新檔案路徑。預演時在獨立 PowerShell 視窗設定 `$env:CARBON_DB = ":memory:"` 再啟動，重啟即回到 7 筆初始分錄。
+
+### ERP 檔案匯入
+
+需有 Python 3.10 以上，可用 `PYTHON` 指定解譯器。打開「雙式碳帳本與交易中心」的批次匯入區，下載 [CSV 範本](app/public/erp-template.csv)。使用 UTF-8 CSV 或單一工作表 XLSX，欄位順序依範本，每批限 500 筆與 1 MB。日期限 2026 年，金額為正整數新台幣，單號全帳本唯一。支援 PO、WO、SO 及範本中的三個 SKU。Excel 公式請先貼成值。
+
+`POST /api/erp/preview` 接收檔案原始位元組。預覽所有分錄及組織排放增量後，`POST /api/erp/confirm` 以 `{"importId":"…"}` 確認。伺服器保留最近十批未確認預覽，重啟即失效。重複單號或錯誤列會阻止整批寫入。
+
+### 圖片憑證
+
+「AI 多代理人憑證工作台」中選「圖片辨識／貼上憑證」。`POST /api/copilot/ocr?lang=zh` 或 `lang=en` 接收 PNG、JPEG 原始位元組（5 MB 以內），由本機 Windows OCR 辨識。需 Windows PowerShell 和對應語言套件。請逐一核對原圖、數量、單位及金額。圖片不會寫入 SQLite，也不會傳到雲端。只保留單一活動量再解析，金額可人工填入，空白將採示範估價。辨識結果可能有錯，修改文字後的憑證可能無法自動判斷為重複。
 
 ```powershell
 node --test app/server.test.js
@@ -65,4 +76,4 @@ python app/capture_screenshots.py
 - **憑證**　範例為預設分析，貼上文字以單位規則試算。自訂噸數假設為鋼材、公升為柴油、電力固定用 0.474，金額依示範單價估算。`POST /api/copilot/analyze` 會回傳 `draftId`，核准時只需送 `{"draftId":"…"}` 至 `POST /api/copilot/approve`。只保留最近 100 份待核准草稿。相同範例單號或正規化後相同的自訂文字會擋下重複過帳。
 - **採購**　固定碳價後比較 273 個滑桿組合。€85/t 時，報告基準為權重 65% 與綠電 40%，成本最低的候選為 70% 與 40%。輸出為年度全額碳價情境，產品明細依基準減量比例分攤，不能用作正式申報。
 
-後續需驗證真實 ERP 介接、資料持久化與權限、OCR 與係數版本檢索、供應商交期和產能限制，以及企業實際工時與成本。決賽簡報仍需依最新版演示重錄畫面並核對講稿。
+後續需驗證ERP 即時介接、帳號與權限、OCR 準確率與係數版本檢索、供應商交期和產能限制，以及企業實際工時與成本。決賽簡報仍需依最新版演示重錄畫面並核對講稿。

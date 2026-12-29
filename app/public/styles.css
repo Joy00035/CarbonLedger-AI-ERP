@@ -989,3 +989,10 @@ input[type='range'] {
 .ledger-split td { overflow-wrap: anywhere; }
 .ledger-split details { color: #475569; font-size: 11px; }
 .ledger-split summary { color: #047857; cursor: pointer; }
+
+.upload-panel { margin-bottom: 14px; font-size: 13px; }
+.upload-panel summary { cursor: pointer; font-weight: 700; color: #047857; }
+.upload-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.upload-actions select { padding: 6px; border: 1px solid var(--border); border-radius: 6px; }
+.voucher-image { max-height: 260px; width: 100%; object-fit: contain; background: #f8fafc; }
+#erpPreview { max-height: 260px; overflow: auto; margin-bottom: 10px; }

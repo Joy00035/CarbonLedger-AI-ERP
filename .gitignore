@@ -25,3 +25,5 @@ desktop.ini
 /report/team.local.json
 /submission-local/
 /validation/local/
+
+/app/runtime/
