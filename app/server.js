@@ -519,7 +519,7 @@ function calculateTaiwanCarbonFee({
       requirement: '依環境部公告基準起徵費率計收，無優惠折扣',
       annualFeeNTD: Math.round(chargeableBase * 300),
       fullScaleRefNTD: Math.round(totalE * 300),
-      badge: '高風險成本'
+      badge: '一般情境'
     },
     {
       id: 'preferentialB',
@@ -529,21 +529,21 @@ function calculateTaiwanCarbonFee({
       requirement: '提出自主減量計畫，達成環境部「技術標竿」2030 減量目標',
       annualFeeNTD: Math.round(chargeableBase * 100),
       fullScaleRefNTD: Math.round(totalE * 100),
-      badge: '推薦達標級'
+      badge: '優惠情境 B'
     },
     {
       id: 'preferentialA',
       name: '優惠費率 A',
       code: '行業別指定削減率',
       rateNTD: 50,
-      requirement: '達成更嚴格之「行業別指定削減率 (SBTi 路徑)」並導入綠電與低碳製程',
+      requirement: '假設經核定並達成行業別指定削減率',
       annualFeeNTD: Math.round(chargeableBase * 50),
       fullScaleRefNTD: Math.round(totalE * 50),
-      badge: '第一名典範級'
+      badge: '優惠情境 A'
     }
   ];
 
-  // EU CBAM Foreign Carbon Price Deduction Reference (Taiwan fee paid on EU-exported share offsets EU CBAM)
+  // Illustrative export allocation only. Retain legacy response keys for clients.
   const euExportShare = COMPANY.euExportRatio; // 42%
   const euCbamGrossNTD = Math.round(7922.68 * etsPriceEUR * COMPANY.fxRateEURtoTWD);
   const deductibleCreditB = Math.round(tiers[1].annualFeeNTD * euExportShare);
@@ -567,6 +567,7 @@ function calculateTaiwanCarbonFee({
     savingGeneralToB: tiers[0].annualFeeNTD - tiers[1].annualFeeNTD,
     savingGeneralToA: tiers[0].annualFeeNTD - tiers[2].annualFeeNTD,
     cbamOffsetNote: {
+      basis: '僅按出口量占比分攤費用，非申報抵減額',
       euExportSharePct: Math.round(euExportShare * 100),
       euCbamGrossNTD,
       deductibleCreditB,
@@ -801,6 +802,14 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/dashboard' && req.method === 'GET') {
       const trialBalance = computeTrialBalance();
       const bom = buildBomAnalysis();
+      const revenue = bom.items.reduce((sum, s) => sum + s.unitPriceNTD * s.euAnnualTons, 0);
+      function exportMargin(scenario) {
+        const cost = bom.items.reduce((sum, s) => {
+          const plan = s.scenarios[scenario];
+          return sum + (plan.mfgCostNTD + plan.cbamCostPerTonNTD) * s.euAnnualTons;
+        }, 0);
+        return round2((revenue - cost) * 100 / revenue);
+      }
       const { monthlyTrajectory, totals, liveTotal } = liveInventory();
       const extraTCO2e = round2(liveTotal - BASELINE_2026.total);
       const cbamFullSavingNTD = Math.round(
@@ -820,8 +829,8 @@ const server = http.createServer(async (req, res) => {
           cbamAvoidedTons: COMPANY.cbamAvoidedTonsPerYear,
           cbamAnnualSavingNTD: cbamFullSavingNTD,
           cbamInitialCashBenefitNTD: COMPANY.cbamInitialCashBenefitNTD,
-          avgCarbonAdjMarginBefore: 14.3,
-          avgCarbonAdjMarginAfter: 18.4,
+          avgCarbonAdjMarginBefore: exportMargin('default'),
+          avgCarbonAdjMarginAfter: exportMargin('optimized'),
           inventoryHoursBefore: COMPANY.inventoryHoursBefore,
           inventoryHoursAfter: COMPANY.inventoryHoursAfter,
           laborSavingNTD: COMPANY.laborSavingNTD,

@@ -60,7 +60,7 @@
       {
         "file": "ss01_dashboard.png",
         "exists": true,
-        "size_kb": 648.3,
+        "size_kb": 649.5,
         "dimensions": "2880x1800",
         "is_blank": false,
         "ok": true,
@@ -69,7 +69,7 @@
       {
         "file": "ss02_carbon_ledger.png",
         "exists": true,
-        "size_kb": 863.4,
+        "size_kb": 804.0,
         "dimensions": "2880x1800",
         "is_blank": false,
         "ok": true,
@@ -78,7 +78,7 @@
       {
         "file": "ss03_bom_pcf.png",
         "exists": true,
-        "size_kb": 713.2,
+        "size_kb": 716.5,
         "dimensions": "2880x1800",
         "is_blank": false,
         "ok": true,
@@ -87,7 +87,7 @@
       {
         "file": "ss04_ai_copilot.png",
         "exists": true,
-        "size_kb": 637.5,
+        "size_kb": 652.0,
         "dimensions": "2880x1800",
         "is_blank": false,
         "ok": true,
@@ -96,7 +96,7 @@
       {
         "file": "ss05_green_mrp.png",
         "exists": true,
-        "size_kb": 640.2,
+        "size_kb": 663.4,
         "dimensions": "2880x1800",
         "is_blank": false,
         "ok": true,
@@ -105,8 +105,71 @@
       {
         "file": "ss06_taiwan_carbon_fee.png",
         "exists": true,
-        "size_kb": 634.4,
+        "size_kb": 608.1,
         "dimensions": "2880x1800",
+        "is_blank": false,
+        "ok": true,
+        "issue": null
+      },
+      {
+        "file": "ss07_import.png",
+        "exists": true,
+        "size_kb": 84.3,
+        "dimensions": "2312x652",
+        "is_blank": false,
+        "ok": true,
+        "issue": null
+      },
+      {
+        "file": "ss08_milp.png",
+        "exists": true,
+        "size_kb": 246.2,
+        "dimensions": "2312x1968",
+        "is_blank": false,
+        "ok": true,
+        "issue": null
+      },
+      {
+        "file": "ss09_ai.png",
+        "exists": true,
+        "size_kb": 243.2,
+        "dimensions": "2312x1254",
+        "is_blank": false,
+        "ok": true,
+        "issue": null
+      },
+      {
+        "file": "ss10_blocked.png",
+        "exists": true,
+        "size_kb": 173.2,
+        "dimensions": "2312x1198",
+        "is_blank": false,
+        "ok": true,
+        "issue": null
+      },
+      {
+        "file": "ss11_annual.png",
+        "exists": true,
+        "size_kb": 295.1,
+        "dimensions": "2312x1952",
+        "is_blank": false,
+        "ok": true,
+        "issue": null
+      },
+      {
+        "file": "ss12_margin.png",
+        "exists": true,
+        "size_kb": 211.7,
+        "dimensions": "2312x2086",
+        "is_blank": false,
+        "ok": true,
+        "issue": null
+      },
+      {
+        "file": "ss13_audit.png",
+        "exists": true,
+        "size_kb": 230.6,
+        "dimensions": "2312x1754",
         "is_blank": false,
         "ok": true,
         "issue": null
@@ -182,10 +245,10 @@
       "ok": true
     },
     "abstract_check": {
-      "char_count": 306,
+      "char_count": 286,
       "recommended_range": "200-350 chars",
       "len_ok": true,
-      "keywords_line": "關鍵字：雙式碳帳本、綠色 ERP、多代理人 AI、歐盟碳邊境調整機制、產品碳足跡",
+      "keywords_line": "關鍵字：綠色 ERP、雙式碳帳本、多代理人 AI、產品碳足跡、採購最佳化",
       "keywords_dunhao_ok": true
     },
     "typography": {
@@ -242,38 +305,33 @@
       "body_east_asia_fonts_seen": [],
       "body_ascii_fonts_seen": [],
       "body_sizes_pt_seen": [
-        9.5,
-        10.5,
-        11.0,
-        18.0
+        9.5
       ],
       "body_line_spacings_seen": [
-        1.08,
-        1.1,
-        1.2,
-        1.3
+        1.1
       ],
-      "body_prose_sampled": 84,
-      "body_justified_ratio": 0.74,
-      "body_first_line_indent_ratio": 0.55,
+      "body_prose_sampled": 78,
+      "body_justified_ratio": 0.83,
+      "body_first_line_indent_ratio": 0.83,
       "east_asia_dfkai_ok": true,
       "ascii_tnr_ok": true,
       "size_12pt_ok": true,
       "line_spacing_115_ok": true
     },
     "apa7_references_check": {
-      "entry_count": 23,
+      "entry_count": 16,
       "numbered_violations": 0,
       "url_trailing_dot_violations": 0,
-      "hanging_1_27cm_count": 23,
-      "double_spaced_2x_count": 23
+      "hanging_1_27cm_count": 16,
+      "double_spaced_2x_count": 16
     },
-    "embedded_media_count": 12,
+    "embedded_media_count": 13,
     "embedded_media_files": [
       "word/media/image1.png",
       "word/media/image10.png",
       "word/media/image11.png",
       "word/media/image12.png",
+      "word/media/image13.png",
       "word/media/image2.png",
       "word/media/image3.png",
       "word/media/image4.png",
@@ -291,6 +349,10 @@
     ],
     "canonical_numbers_present": {
       "5194.98_or_5195": true,
+      "export_weighted_margins": true,
+      "annual_lot_margins": true,
+      "milp_budget_case": true,
+      "roi_sensitivity": true,
       "roi_252.3": true,
       "npv_837": true,
       "payback_7.15_or_7.2": true,
@@ -300,11 +362,12 @@
       "ef_0466": true
     },
     "stale_number_hits": [],
-    "word_com_pages": 29,
+    "word_com_pages": 23,
     "issues": [
       "封面待填：學校系所、指導教師、團隊成員",
       "Forbidden placeholder found: [［\\[]\\s*請 (3x)"
     ],
+    "unmatched_screenshots": [],
     "missing_cover_fields": [
       "學校系所",
       "指導教師",
@@ -315,7 +378,7 @@
     "path": "碳鏈智造隊_CarbonLedger_AI-ERP.pdf",
     "exists": true,
     "ok": false,
-    "pages": 29,
+    "pages": 23,
     "matches_docx_pages": true,
     "placeholders_found": [
       {
@@ -332,8 +395,8 @@
     },
     "text_comparison": {
       "matches": true,
-      "docx_chars": 34163,
-      "pdf_chars": 34163
+      "docx_chars": 14007,
+      "pdf_chars": 14007
     }
   },
   "pptx": {

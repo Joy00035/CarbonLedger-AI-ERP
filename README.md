@@ -1,11 +1,13 @@
 # CarbonLedger AI-ERP
 
 > **2027 E化系統創意應用競賽參賽作品**
-> **以雙式碳帳本與多代理人 AI 驅動之製造業即時綠色 e 化決策平台**
+> **從採購憑證到碳調整毛利的製造業決策平台**
 
 ## 送件狀態
 
 [競賽公告](https://www.cerps.org.tw/zh-TW/article/seminar/ecomp2027) 的初賽截止日為 **2026-12-31**。依 [投稿範本](https://docs.google.com/document/d/1r1VOI_E0k9gY3uBJ_yMJ7sbvWFPwIydC/edit) 填寫所有作者資料，組長列第一位。`deliverables/` 保留無個資草稿，**不可直接投稿**。請先核實隊伍名稱「碳鏈智造隊」與作品名稱，並檢查[規格清單](specs/competition_rules.md)。
+
+整合版由 `report/proposal.py` 編寫，採用 [實機驗算結果](validation/proposal-results.json)。主站三產品營收加權毛利率由 14.54% 變為 18.49%。年度工作台只替換 M12 原料的示例為 17.48% 至 18.64%。三年 ROI 的保守、僅工時與服務、樂觀情境分別為 −27.34%、45.31%、252.34%，均待企業資料驗證。原先分支的企劃書、決賽簡報與演練腳本不列入本次初賽交件。
 
 ### 建立本機送件版本
 
@@ -30,12 +32,12 @@ python validation/verify_math_and_compliance.py --full --submission-dir submissi
 ## 專案結構
 
 - `deliverables/`：初賽草稿與決賽演練材料
-  - `碳鏈智造隊_CarbonLedger_AI-ERP.docx`（29 頁，封面待填）
+  - `碳鏈智造隊_CarbonLedger_AI-ERP.docx`（23 頁，封面待填）
   - `碳鏈智造隊_CarbonLedger_AI-ERP.pdf`（同版 Word 匯出，封面待填）
   - `決賽簡報_CarbonLedger_AI-ERP.pptx`（15 頁 16:9 寬螢幕簡報＋完整講者備忘稿）
   - `決賽演示腳本與評審QA防禦手冊.md`（10 分鐘分秒腳本＋12 題評審 QA 防禦）
 - `app/`：CarbonLedger AI-ERP 全端系統原型、共用 SQLite 帳本及稽核 API
-- `assets/`：6 張 300 DPI 系統架構與量化分析圖（`diagrams/`）＋ 6 張 2x 實機截圖（`screenshots/`）
+- `assets/`：6 張 300 DPI 系統架構與量化分析圖（`diagrams/`）＋ 13 張整合版 2x 實機截圖（`screenshots/`）
 - `charts/`：圖表與架構圖產製腳本
 - `report/`：Word/PDF 與 PPTX 自動化編排建置腳本及章節內容模組
 - `specs/`：2027 CERPS 競賽規範、最新法規參數與 23 筆 APA 第 7 版文獻庫
@@ -67,7 +69,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\brian\setup.ps1
 3. 點「回共用帳本與沖銷」，找到原分錄並輸入沖銷原因。原分錄留在主帳本，年度試算會排除已沖銷批次。工作台情境 JSON 可能包含辨識文字與覆核人代號，請勿對外公開。
 4. 「年度採購」可輸入預算，透過 SciPy HiGHS 求解 MILP，再以獨立列舉驗算。綠電上限 40% 時共 2,592 組。主站綠色 MRP 保留報告使用的 273 組校準情境，兩者假設不同。
 
-原版年度工作台的文件和驗證資料保留於 `brian/`，其 README 路徑以該目錄為準。兩版提案分別位於 `deliverables/` 和 `brian/deliverables/`，均未依本次整合重新編排。舊版獨立 JSON、ledger.db 及個人資料不會匯入。
+原版年度工作台的文件和驗證資料保留於 `brian/`，其 README 路徑以該目錄為準。初賽採用 `deliverables/` 的整合版，`brian/deliverables/` 僅作歷史對照。舊版獨立 JSON、ledger.db 及個人資料不會匯入。
 
 ## 驗證與展示
 
@@ -88,8 +90,10 @@ node --test app/server.test.js
 node brian/validation/check.js
 # 選用，需 Node Playwright、Edge、上述本機模型與運算套件，使用記憶體帳本。
 node validation/merge-smoke.js
-# 選用，需安裝 Python Playwright 與 Chrome 或 Edge。會在 3722 埠另開測試伺服器並更新六張截圖。
-python app/capture_screenshots.py
+# 選用，重拍初賽 13 張截圖並驗算毛利、AI、沖銷與 MILP。需同上環境。
+node validation/proposal.js
+# 更新截圖後需重新製作 Word 與 PDF。以下命令只會產生無個資草稿。
+python report/build_docx.py
 ```
 
 - **帳本**　以預設 PO 新增 25 × 1.58，總排放由 20,950 變成 20,989.5 tCO2e。指定 ERP 單號再重送，筆數不變。SO 只結轉，不計入新增排放。單廠碳費使用固定基線。

@@ -21,6 +21,7 @@ import re
 import sys
 import unicodedata
 import zipfile
+import hashlib
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -55,6 +56,13 @@ EXPECTED_SCREENSHOTS = [
     "ss04_ai_copilot.png",
     "ss05_green_mrp.png",
     "ss06_taiwan_carbon_fee.png",
+    "ss07_import.png",
+    "ss08_milp.png",
+    "ss09_ai.png",
+    "ss10_blocked.png",
+    "ss11_annual.png",
+    "ss12_margin.png",
+    "ss13_audit.png",
 ]
 
 FORBIDDEN_PLACEHOLDERS = [
@@ -306,13 +314,13 @@ def run_math_and_regulatory_verification() -> Dict[str, Any]:
             "item": "3 支 SKU 歐盟出口總避免隱含碳排 (tCO2e/年)",
             "brief_draft_value": "3,120 tCO2e（實測取代預設 1,810 + 綠色 MRP 1,310；完全退場等效年省 NT$928 萬）",
             "exact_calculated_value": (
-                f"{tot_save_all:,.2f} tCO2e（實測取代預設 {tot_save_stage1:,.2f} + 綠色 MRP {tot_save_stage2:,.2f}；"
-                f"完全退場等效年省 NT${tot_save_all * ets_twd / 10_000.0:,.2f} 萬）"
+                f"{tot_save_all:,.2f} tCO2e（個案 BOM 與參照差額 {tot_save_stage1:,.2f} + 綠色 MRP {tot_save_stage2:,.2f}；"
+                f"全額碳價試算差額 NT${tot_save_all * ets_twd / 10_000.0:,.2f} 萬）"
             ),
             "explanation": (
                 "依各 SKU 出口噸數 × 單位排放差精確相乘加總：M12 螺栓 1,450×(2.86-1.58)=1,856.00、"
                 "鋁法蘭 620×(8.40-3.85)=2,821.00、S45C 螺帽 534×(2.45-1.48)=517.98，三項精確合計為 5,194.98 tCO2e "
-                "（預設 10,663.30 → 實測 7,922.68 → 綠色 MRP 5,468.32）。原草稿 3,120 與逐項加總相差 2,074.98 tCO2e，必須全隊統一更正！"
+                "（參照 10,663.30 → 個案 BOM 7,922.68 → 綠色 MRP 5,468.32）。原草稿 3,120 與逐項加總相差 2,074.98 tCO2e，整合版已採用重算值。"
             ),
         })
 
@@ -320,7 +328,7 @@ def run_math_and_regulatory_verification() -> Dict[str, Any]:
         results["discrepancies_detected"].append({
             "id": "MATH-02",
             "severity": "HIGH",
-            "item": "綠色 MRP 較實測基線降碳百分比 (%)",
+            "item": "綠色 MRP 較個案基線的差異百分比 (%)",
             "brief_draft_value": "29.4%",
             "exact_calculated_value": f"{pct_tot_stage2:.2f}% (31.0%)",
             "explanation": f"精算 (7,922.68 - 5,468.32) / 7,922.68 = {pct_tot_stage2:.2f}%（總降幅較歐盟預設值為 {pct_tot_all:.2f}%）。",
@@ -343,7 +351,7 @@ def run_math_and_regulatory_verification() -> Dict[str, Any]:
     hours_reduction_pct = hours_saved / hours_before * 100.0  # 85.00%
 
     benefit_labor_consultant = 186.0  # 萬/年
-    benefit_cbam_green_conservative = 265.0  # 萬/年 (2026-2027初期實支CBAM節省 + 綠色訂單保全保守估計)
+    benefit_cbam_green_conservative = 265.0  # 萬/年 (樂觀情境額外淨效益，待驗證)
     annual_gross_benefit = benefit_labor_consultant + benefit_cbam_green_conservative  # 451.0 萬/年
     annual_net_cf = annual_gross_benefit - annual_opex  # 403.0 萬/年
 
@@ -508,7 +516,7 @@ def run_math_and_regulatory_verification() -> Dict[str, Any]:
 # =============================================================================
 
 def check_images() -> Dict[str, Any]:
-    """Verify all 12 images (fig01..fig06 + ss01..ss06) exist, are non-blank, and high-res."""
+    """Verify diagrams and the 13 current screenshots exist, are non-blank, and high-res."""
     from PIL import Image
 
     report = {"diagrams": [], "screenshots": [], "all_present_and_valid": True}
@@ -597,6 +605,15 @@ def check_docx_compliance(docx_path: Path) -> Dict[str, Any]:
         media = [n for n in names if n.startswith("word/media/")]
         res["embedded_media_count"] = len(media)
         res["embedded_media_files"] = sorted(media)
+        image_hashes = {hashlib.sha256(zf.read(name)).digest() for name in media}
+        unmatched = []
+        for shot in EXPECTED_SCREENSHOTS:
+            source = ASSETS_SCREENSHOTS / shot
+            if not source.is_file() or hashlib.sha256(source.read_bytes()).digest() not in image_hashes:
+                unmatched.append(shot)
+        res["unmatched_screenshots"] = unmatched
+        if unmatched:
+            res["issues"].append(f"截圖遺漏或與目前檔案不一致：{unmatched}")
 
         doc_xml = ET.fromstring(zf.read("word/document.xml"))
         styles_xml = ET.fromstring(zf.read("word/styles.xml")) if "word/styles.xml" in names else None
@@ -938,6 +955,10 @@ def check_docx_compliance(docx_path: Path) -> Dict[str, Any]:
         # Canonical numbers presence check
         canonical_checks = {
             "5194.98_or_5195": bool(re.search(r"5,194\.98|5,195|5194\.98|5195", full_text)),
+            "export_weighted_margins": all(v in full_text for v in ("14.54%", "17.12%", "18.49%")),
+            "annual_lot_margins": all(v in full_text for v in ("17.48%", "18.64%")),
+            "milp_budget_case": all(v in full_text for v in ("2,592", "2,989,980", "4,103.038")),
+            "roi_sensitivity": all(v in full_text for v in ("−27.34%", "45.31%", "252.34%")),
             "roi_252.3": bool(re.search(r"252\.3", full_text)),
             "npv_837": bool(re.search(r"837", full_text)),
             "payback_7.15_or_7.2": bool(re.search(r"7\.15|7\.2", full_text)),
@@ -993,8 +1014,7 @@ def check_docx_compliance(docx_path: Path) -> Dict[str, Any]:
             res["issues"].append(f"Body prose JUSTIFY alignment ratio low ({justify_ratio*100:.0f}%)")
         if body_para_count > 0 and indent_ratio < 0.5:
             res["issues"].append(f"Body prose 2-char first-line indent ratio low ({indent_ratio*100:.0f}%)")
-        if len(media) < 12:
-            res["issues"].append(f"Expected >= 12 embedded images (6 diagrams + 6 screenshots), found {len(media)}")
+
 
     # 4. Word COM exact page count
     try:
@@ -1260,7 +1280,13 @@ def write_audit_markdown(math_res: Dict[str, Any], comp_res: Optional[Dict[str, 
     lines.append("")
 
     # 1. Executive Summary
-    lines.append("## 1. 核心數學與法規驗算總結（統一精確數值基準表）")
+    lines.append("## 1. 個案數據與情境驗算")
+    lines.append("")
+    lines.append("整合版的截圖與測試輸出見 [驗算紀錄](proposal-results.json)。主站與年度工作台使用不同情境，請分開比較。")
+    lines.append("")
+    lines.append("- 主站出口三品項的營收加權毛利率依序為 14.54%、17.12%、18.49%。")
+    lines.append("- 年度工作台只換 M12 鋼材批次，單品毛利率由 17.48% 變為 18.64%。")
+    lines.append("- 主站列舉 273 組校準情境。年度 MILP 在綠電上限 40% 時列舉 2,592 組，新增預算 300 萬元時選到 2,989,980 元、4,103.038 tCO₂e 的配置。")
     lines.append("")
     cb = math_res["company_baseline"]
     sku_tot = math_res["sku_cbam_model"]["totals"]
@@ -1274,8 +1300,8 @@ def write_audit_markdown(math_res: Dict[str, Any], comp_res: Optional[Dict[str, 
     lines.append(f"- 台灣電力排碳係數：經濟部能源署 113 年度（2024）為 `0.474 kgCO2e/kWh`（對應年用電量約 `{cb['implied_annual_kwh_at_0474']:,.0f}` 度）；114 年度（2025）最新公告首度分流，總平均 `0.467`、**產業電力排碳係數 `0.466 kgCO2e/kWh`**（套用同用電量則 Scope 2 為 `{cb['scope2_recalc_at_0466_tco2e']:,.2f}` tCO2e）。")
     lines.append("")
 
-    lines.append("### 1.2 三支歐盟 CBAM 納管 SKU 碳排精確加總表")
-    lines.append("| SKU 編號 | 品名 (CN Code) | 歐盟年銷量 (噸) | 歐盟預設值 (t/t) | 實測 BOM (t/t) | 綠色 MRP (t/t) | 預設總排 (tCO2e) | 實測總排 (tCO2e) | 最佳化總排 (tCO2e) | 總減碳量 (tCO2e) | 總降幅 |")
+    lines.append("### 1.2 三項出口產品碳價情境")
+    lines.append("| SKU 編號 | 品名 (CN Code) | 歐盟年銷量 (噸) | 參照值 (t/t) | 個案 BOM (t/t) | 綠色 MRP (t/t) | 預設總排 (tCO2e) | 個案總排 (tCO2e) | 最佳化總排 (tCO2e) | 總減碳量 (tCO2e) | 總降幅 |")
     lines.append("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for r in math_res["sku_cbam_model"]["skus"]:
         lines.append(
@@ -1290,26 +1316,27 @@ def write_audit_markdown(math_res: Dict[str, Any], comp_res: Optional[Dict[str, 
         f"**{sku_tot['save_total_mrp_vs_default_tco2e']:,.2f}** | **-{sku_tot['reduction_pct_total_mrp_vs_default']:.2f}%** |"
     )
     lines.append("")
-    lines.append(f"- 第一階段（實測 BOM 取代歐盟預設值）避免超額認定碳排：**`{sku_tot['save_stage1_actual_vs_default_tco2e']:,.2f} tCO2e/年`**（降幅 `-{sku_tot['reduction_pct_stage1']:.2f}%`）。")
-    lines.append(f"- 第二階段（綠色 MRP 多目標最佳化較實測基線再降碳）：**`{sku_tot['save_stage2_mrp_vs_actual_tco2e']:,.2f} tCO2e/年`**（降幅 `-{sku_tot['reduction_pct_stage2_mrp_vs_actual']:.2f}%`）。")
-    lines.append(f"- 合計年避免隱含碳排：**`{sku_tot['save_total_mrp_vs_default_tco2e']:,.2f} tCO2e/年`**（約 `5,195 tCO2e/年`）；以 ETS €85/t × 匯率 35.0（NT$2,975/t）估算，2034 免費配額完全退場等效年省 **`NT${sku_tot['full_cbam_saving_total_wan']:,.2f} 萬/年`**。")
-    lines.append("- 法規註記：依歐盟 Regulation (EU) 2023/956 第 7 條與附錄二（Annex II），鋼鐵扣件（CN 7318）與鋁件（CN 7616）於 CBAM 憑證清繳階段採計直接隱含排放（含上游前驅物直接排放），2026 年起免費配額維持 97.5%（退場 2.5%），2027 年 95.0%，逐年遞減至 2034 年 0%；本平台 PCF 涵蓋搖籃到大門完整排放（ISO 14067）以同步支援品牌商 Scope 3 稽核。")
+    lines.append(f"- 第一階段（個案 BOM 比較參照值）資料基準差額：**`{sku_tot['save_stage1_actual_vs_default_tco2e']:,.2f} tCO2e/年`**（降幅 `-{sku_tot['reduction_pct_stage1']:.2f}%`）。")
+    lines.append(f"- 第二階段（綠色 MRP 低碳配置較個案基線差額）：**`{sku_tot['save_stage2_mrp_vs_actual_tco2e']:,.2f} tCO2e/年`**（降幅 `-{sku_tot['reduction_pct_stage2_mrp_vs_actual']:.2f}%`）。")
+    lines.append(f"- 情境總差額：**`{sku_tot['save_total_mrp_vs_default_tco2e']:,.2f} tCO2e/年`**（約 `5,195 tCO2e/年`）；以 ETS €85/t × 匯率 35.0（NT$2,975/t）估算，全額碳價差額 **`NT${sku_tot['full_cbam_saving_total_wan']:,.2f} 萬/年`**。")
+    lines.append("- 本案使用合成資料和固定碳價，差額不代表法定稅費、查證減量或已實現現金收入。")
     lines.append("")
 
-    lines.append("### 1.3 三年期財務模型精算表（單位：NT$ 萬元）")
+    lines.append("### 1.3 三年期財務模型（樂觀假設，單位為新台幣萬元）")
     lines.append(f"- 初期建置投資（Year 0 CapEx）：**NT${fin['capex_total_wan']:.0f} 萬**（開發授權 120 + ERP 介接 60 + 電表閘道 35 + 訓練與確信輔導 25）。")
     lines.append(f"- 年維運費（OpEx）：**NT${fin['annual_opex_wan']:.0f} 萬/年**；3 年總持有成本（TCO）= `240 + 48 × 3` = **NT${fin['tco_3yr_wan']:.0f} 萬**。")
-    lines.append(f"- 年總效益：**NT${fin['annual_gross_benefit_wan']:.0f} 萬/年**（盤查人時 1,280→192 小時減省 `85.0%` 年省 `NT$186 萬` + 2026–2027 初期保守 CBAM 實支節省與綠色訂單保全 `NT$265 萬`，約占完全退場等效節省之 `{fin['conservative_ratio_vs_full_cbam_saving_pct']:.2f}%`）。")
+    lines.append("- 樂觀假設每年工時與外部服務效益 186 萬元，另有 265 萬元淨效益，合計 451 萬元。兩項均無實績佐證。")
+    lines.append("- 年效益改採 93 萬元或 186 萬元，三年 ROI 分別為 −27.34% 或 45.31%。")
     lines.append(f"- 年淨現金流：`451 - 48` = **NT${fin['annual_net_cash_flow_wan']:.0f} 萬/年**；3 年總效益 = **NT${fin['gross_benefit_3yr_wan']:.0f} 萬**；3 年淨現金流入 = **NT${fin['net_cf_inflows_3yr_wan']:.0f} 萬**；3 年累計淨利益 = **NT${fin['cumulative_net_profit_3yr_wan']:.0f} 萬**。")
     lines.append(f"- **3 年期 ROI（TCO 基礎）** = `(1,353 - 384) / 384 = 969 / 384` = **`{fin['roi_tco_based_pct']:.2f}%`（252.3%）**（若以初期投資 NT$240 萬為分母則為 `{fin['roi_capex_based_pct']:.2f}%`）。")
     lines.append(f"- **投資回收期（Payback）** = `240 / 403` = **`{fin['payback_years_exact']:.4f}` 年 = `{fin['payback_months_exact']:.2f}` 個月**（約 7.2 個月 / 0.60 年；6% 折現回收期 `{fin['discounted_payback_months_6pct']:.2f}` 個月）。")
     lines.append(f"- **淨現值 NPV（折現率 6%）** = `-240 + 380.19 + 358.67 + 338.37` = **`NT${fin['npv_6pct_wan']:.2f} 萬`**（NT$837.2 萬）；**IRR** = **`{fin['irr_pct']:.2f}%`**。")
     lines.append("")
 
-    lines.append("### 1.4 台灣碳費法定公式精算（集團延伸情境：年排放 32,000 tCO2e）")
+    lines.append("### 1.4 台灣碳費情境試算（單廠擴產情境：年排放 32,000 tCO2e）")
     lines.append(f"- 法源依據：{tw['legal_basis']}。")
     lines.append("- 核心公式：`碳費 = (年排放量 E - K) × 排放量調整係數值 × 徵收費率`。")
-    lines.append(f"- **關鍵臨界點**：比較一般扣除 `K = 25,000`（`E - 25,000`）與高碳洩漏第一期調整係數 `0.2`（`K = 0`，`0.2E`），交叉臨界點為 **`E = {tw['hcl_vs_k_breakeven_tco2e']:,.0f} tCO2e`**。本集團 `32,000 > 31,250`，採高碳洩漏係數 0.2（收費排放量 6,400 噸）優於一般扣 K（7,000 噸）。")
+    lines.append(f"- **關鍵臨界點**：比較一般扣除 `K = 25,000`（`E - 25,000`）與高碳洩漏第一期調整係數 `0.2`（`K = 0`，`0.2E`），交叉臨界點為 **`E = {tw['hcl_vs_k_breakeven_tco2e']:,.0f} tCO2e`**。本情境 `32,000 > 31,250`，採高碳洩漏係數 0.2（收費排放量 6,400 噸）優於一般扣 K（7,000 噸）。")
     lines.append("")
     lines.append("| 費率等級 | 費率 (NT$/t) | 一般事業（扣 K=25,000 → 7,000 噸） | 高碳洩漏第一期（K=0, 係數 0.2 → 6,400 噸） |")
     lines.append("|---|---:|---:|---:|")
@@ -1319,7 +1346,7 @@ def write_audit_markdown(math_res: Dict[str, Any], comp_res: Optional[Dict[str, 
     lines.append(f"| 優惠費率 B 級（技術標竿） | 100 | NT${g_cat['preferential_B']['fee_wan']:.1f} 萬 | NT${h_cat['preferential_B']['fee_wan']:.1f} 萬 |")
     lines.append(f"| 優惠費率 A 級（行業別削減） | 50 | NT${g_cat['preferential_A']['fee_wan']:.1f} 萬 | NT${h_cat['preferential_A']['fee_wan']:.1f} 萬 |")
     lines.append("")
-    lines.append("> `*` 註：依《碳費收費辦法》第 6 條，高碳洩漏風險事業須檢具並經核定「自主減量計畫」始適用排放量調整係數 0.2（不適用 K=2.5 萬噸免徵額），實務上同時享有優惠費率 B 級（64.0 萬）或 A 級（32.0 萬）。")
+    lines.append("> `*` 註：依《碳費收費辦法》第 6 條，高碳洩漏風險事業須檢具並經核定「自主減量計畫」始適用排放量調整係數 0.2（不適用 K=2.5 萬噸免徵額），優惠費率 B（64 萬）或 A（32 萬）須另核對資格。")
     lines.append("")
 
     if math_res["discrepancies_detected"]:
@@ -1335,7 +1362,7 @@ def write_audit_markdown(math_res: Dict[str, Any], comp_res: Optional[Dict[str, 
         lines.append("## 3. 最終交付物自動化合規稽核結果")
         lines.append("")
         img = comp_res["images"]
-        lines.append(f"### 3.1 圖片資源檢查（12 張必備圖：fig01..06 + ss01..06） — `{'PASS' if img['all_present_and_valid'] else 'FAIL'}`")
+        lines.append(f"### 3.1 圖片資源檢查（決賽圖 fig01..06、初賽截圖 ss01..13） — `{'PASS' if img['all_present_and_valid'] else 'FAIL'}`")
         lines.append("| 類別 | 檔名 | 存在 | 尺寸 | 大小 (KB) | 狀態 |")
         lines.append("|---|---|---|---:|---:|---|")
         for cat, key in [("架構分析圖", "diagrams"), ("系統截圖", "screenshots")]:
@@ -1350,7 +1377,7 @@ def write_audit_markdown(math_res: Dict[str, Any], comp_res: Optional[Dict[str, 
         if "cached_pages" in dx:
             lines.append(f"- Word 快取頁數為 {dx['cached_pages']}，未重新分頁。")
         lines.append(f"- Word COM 精確總頁數：`{dx['word_com_pages']}` 頁（規範：≤ 30 頁）")
-        lines.append(f"- 內嵌圖片數量：`{dx['embedded_media_count']}` 張（專案預期至少 12 張）")
+        lines.append(f"- 內嵌圖片數量：`{dx['embedded_media_count']}` 張（逐張比對 13 個原始截圖檔）")
         lines.append(f"- 區段版面配置與三段頁碼：`section_numbering_ok={dx.get('section_numbering_ok')}`；`{json.dumps(dx['sections'], ensure_ascii=False)}`")
         lines.append(f"- 官方 7 大章節＋第 5 章 4 次標題檢查：`{json.dumps(dx.get('official_headings', {}), ensure_ascii=False)}`")
         lines.append(f"- 摘要字數與關鍵字檢查：`{json.dumps(dx.get('abstract_check', {}), ensure_ascii=False)}`")
@@ -1388,7 +1415,7 @@ def write_audit_markdown(math_res: Dict[str, Any], comp_res: Optional[Dict[str, 
         lines.append("")
 
         ws_scan = comp_res["workspace_stale_scan"]
-        lines.append(f"### 3.5 全工作區舊數字殘留掃描 — `{'PASS' if not ws_scan['stale_hits'] else 'WARNING'}`")
+        lines.append(f"### 3.5 應用程式、圖表及交付目錄文字檔的舊數字掃描 — `{'PASS' if not ws_scan['stale_hits'] else 'WARNING'}`")
         if not ws_scan["stale_hits"]:
             lines.append("- ✅ 已掃描範圍（app/、charts/、deliverables/）零舊版未對齊數字（3,120 / 247.5% 等）殘留！")
         else:
@@ -1467,7 +1494,7 @@ def main() -> int:
             json.dumps(comp_res, ensure_ascii=False, indent=2), encoding="utf-8"
         )
         print("\n=== DELIVERABLE COMPLIANCE SUMMARY ===")
-        print(f"Images (12): {'PASS' if img_res['all_present_and_valid'] else 'FAIL'}")
+        print(f"Images (6 diagrams + 13 screenshots): {'PASS' if img_res['all_present_and_valid'] else 'FAIL'}")
         print(f"DOCX: {'PASS' if docx_res['ok'] else 'FAIL'} (pages={docx_res.get('word_com_pages')}, media={docx_res.get('embedded_media_count')}, issues={docx_res.get('issues')})")
         print(f"PDF:  {'PASS' if pdf_res['ok'] else 'FAIL'} (pages={pdf_res.get('pages')}, match_docx={pdf_res.get('matches_docx_pages')}, issues={pdf_res.get('issues')})")
         print(f"PPTX: {'PASS' if pptx_res['ok'] else 'FAIL'} (slides={pptx_res.get('slide_count')}, media={pptx_res.get('embedded_media_count')}, issues={pptx_res.get('issues')})")

@@ -17,7 +17,7 @@ const COMPANY = {
   etsPriceEUR: 85, // €/tCO2e
   fxRateEURtoTWD: 35.0,
   cbamAvoidedTonsPerYear: 5194.98, // tCO2e/年 (10,663.30 -> 5,468.32, 精確加總 -48.7%)
-  cbamInitialCashBenefitNTD: 2650000, // 2026-2027 初期保守實支效益 NT$265 萬/年
+  cbamInitialCashBenefitNTD: 2650000, // 樂觀情境假設的額外淨效益，非實績
   inventoryHoursBefore: 1280,
   inventoryHoursAfter: 192,
   inventoryHoursSavingPct: 85.0,
@@ -72,20 +72,20 @@ const ALERTS = [
     severity: 'medium',
     category: '供應商 CBAM 憑證',
     title: '6061 鋁合金圓棒批號 AL-882 尚未取得實測 PCF',
-    detail: '若未於 EU CBAM 季報截止前補齊供應商實測數據，系統將強制套用歐盟預設值 8.40 tCO2e/t，單批額外增加碳稅成本 NT$32.6 萬。',
-    impactTCO2e: 109.4,
+    detail: '模擬缺件批次 48 噸。以 8.40 取代 6.12 tCO2e/t，全額碳價差約 NT$32.6 萬。',
+    impactTCO2e: 109.44,
     time: '42 分鐘前',
-    status: '已發催告函'
+    status: '待催件'
   },
   {
     id: 'ALT-2026-087',
     severity: 'info',
     category: '綠色 MRP 機會',
-    title: '豐興 EAF 再生盤元本週現貨價差收斂至 +1.4%',
-    detail: 'Green-MRP 引擎建議將下月 S45C 採購配比由 35% 調升至 65%，可淨省碳調整成本 NT$48.5 萬並降低碳排 163 tCO2e。',
-    impactTCO2e: -163.0,
+    title: '低碳材料的採購溢價是否值得？',
+    detail: '個案權重 65%、綠電 40% 時，對照 BOM 基線的情境總成本低約 427.58 萬元。',
+    impactTCO2e: -2454.36,
     time: '2 小時前',
-    status: '建議一鍵採納'
+    status: '待評估'
   }
 ];
 
@@ -606,13 +606,13 @@ Verification Standard: ISO 14067:2018 & EU CBAM Implementing Regulation (EU) 202
           agent: 'Agent 2 · 係數檢索代理人 (RAG Factor Matcher)',
           durationMs: 295,
           status: 'verified',
-          output: '優先採用供應商批號實測 SEE (1.16 tCO2e/t)，較歐盟預設值 (2.18 tCO2e/t) 降低 46.8%；計算本批原料碳資產 = 62.50 × 1.16 = 72.50 tCO2e（省下 63.75 tCO2e CBAM 曝險）。'
+          output: '優先採用供應商批號實測 SEE (1.16 tCO2e/t)，較原料假設值 (2.18 tCO2e/t) 降低 46.8%；計算本批原料碳資產 = 62.50 × 1.16 = 72.50 tCO2e（兩者差額 63.75 tCO2e）。'
         },
         {
           agent: 'Agent 3 · 稽核與 DQR 評等代理人 (ISO 14064 Auditor)',
           durationMs: 260,
           status: 'verified',
-          output: '檢核符合歐盟 (EU) 2023/1773 申報欄位（含直接排放 0.42 與間接排放 0.74 拆分），評定 DQR = 1.3（A 級），可直接取代歐盟預設值，信心分數 97.4%。'
+          output: '範例拆分為直接排放 0.42 與間接排放 0.74，示範 DQR = 1.3。供應商證明與適用範圍仍需另行核對。'
         },
         {
           agent: 'Agent 4 · 雙式碳分錄映射代理人 (Carbon Ledger Mapper)',

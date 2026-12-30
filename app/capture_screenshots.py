@@ -3,7 +3,7 @@ CarbonLedger AI-ERP — Automated End-to-End Verification & High-Res Screenshot 
 Runs server.js on localhost:3722, validates 0 console/network errors, tests live
 interactive workflows (ledger posting, BOM switching, AI copilot analyze & approve,
 Green-MRP sliders & CBAM export, Taiwan Carbon Fee calculator), and captures 6 clean
-1440x900 (2x retina) screenshots into assets/screenshots/.
+1440x900 (2x retina) screenshots into validation/local/main-ui/ (use validation/proposal.js for the submission).
 """
 
 import json
@@ -18,7 +18,7 @@ from playwright.sync_api import sync_playwright
 
 APP_DIR = Path(__file__).resolve().parent
 ROOT_DIR = APP_DIR.parent
-OUT_DIR = ROOT_DIR / "assets" / "screenshots"
+OUT_DIR = ROOT_DIR / "validation" / "local" / "main-ui"
 PORT = int(os.environ.get("CAPTURE_PORT", "3722"))
 BASE_URL = f"http://127.0.0.1:{PORT}"
 

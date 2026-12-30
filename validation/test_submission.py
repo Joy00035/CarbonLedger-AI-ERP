@@ -32,6 +32,18 @@ class SubmissionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build_docx.load_team(Path(build_docx.REPORT_DIR) / "team.example.json")
 
+    def test_integrated_report_has_current_screenshots_and_consistent_captions(self):
+        from validation.verify_math_and_compliance import EXPECTED_SCREENSHOTS, ASSETS_SCREENSHOTS
+        word = find_deliverable("*.docx")
+        doc = Document(word)
+        with zipfile.ZipFile(word) as z:
+            embedded = {z.read(n) for n in z.namelist() if n.startswith("word/media/")}
+        self.assertEqual(embedded, {(ASSETS_SCREENSHOTS / n).read_bytes() for n in EXPECTED_SCREENSHOTS})
+        for prefix in ["圖 ", "表 "]:
+            captions = [p.text for p in doc.paragraphs if p.text.startswith(prefix)]
+            self.assertEqual([int(c.split()[1]) for c in captions], list(range(1, 14)))
+        self.assertEqual(len(doc.inline_shapes), 13)
+
     def test_save_does_not_expose_local_editor(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "test.docx"

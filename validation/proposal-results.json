@@ -1,0 +1,173 @@
+{
+  "revenue": 315984000,
+  "margins": [
+    14.54,
+    17.12,
+    18.49
+  ],
+  "m12": [
+    [
+      2.14,
+      17.48
+    ],
+    [
+      1.76,
+      18.64
+    ]
+  ],
+  "baseline": {
+    "euDefaultEmissions": 10663.3,
+    "euDefaultCbamNTD": 31723317,
+    "materialCostNTD": 132053590,
+    "totalEmissions": 7922.68,
+    "cbamCostNTD": 23569973,
+    "totalLandedCostNTD": 155623563
+  },
+  "optimized": {
+    "materialCostNTD": 135079495,
+    "totalEmissions": 5468.32,
+    "cbamCostNTD": 16268252,
+    "totalLandedCostNTD": 151347747
+  },
+  "savings": {
+    "vsActualTCO2e": 2454.36,
+    "vsDefaultTCO2e": 5194.98,
+    "cbamSavingVsDefaultNTD": 15455065,
+    "netLandedSavingVsActualNTD": 4275816,
+    "materialPremiumNTD": 3025905
+  },
+  "lowestCost": {
+    "weight": 70,
+    "greenPowerPct": 40,
+    "materialCostNTD": 135453027,
+    "totalEmissions": 5306.41,
+    "cbamCostNTD": 15786570,
+    "totalLandedCostNTD": 151239597
+  },
+  "fees": [
+    [
+      2100000,
+      700000,
+      350000
+    ],
+    [
+      1920000,
+      640000,
+      320000
+    ]
+  ],
+  "outcomes": [
+    "TX-123 M12 PO 1450 t 1.2",
+    "TX-234 M12 WO 800000 kWh 0.474",
+    "TX-345 S45C FO 500 L 2.606",
+    "TX-456 AL6061 PO 620 t 4.82",
+    "數量或單位不明"
+  ],
+  "solutions": [
+    {
+      "price": 0,
+      "cap": 0,
+      "s": 15,
+      "a": 10,
+      "g": 0,
+      "cost": 0,
+      "emissions": 7901.138,
+      "score": 0,
+      "gap": 0,
+      "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "nodes": 0,
+      "budget": 0,
+      "verified": true
+    },
+    {
+      "price": 2975,
+      "cap": 40,
+      "s": 90,
+      "a": 90,
+      "g": 0,
+      "cost": 2989980,
+      "emissions": 4103.038,
+      "score": 15196518.05,
+      "gap": 0,
+      "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "nodes": 1,
+      "budget": 3000000,
+      "verified": true
+    },
+    {
+      "price": 2975,
+      "cap": 40,
+      "s": 90,
+      "a": 95,
+      "g": 40,
+      "cost": 4086735,
+      "emissions": 3580.143,
+      "score": 14737660.425,
+      "gap": 0,
+      "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "nodes": 1,
+      "budget": 10000000,
+      "verified": true
+    },
+    {
+      "price": 500,
+      "cap": 60,
+      "s": 15,
+      "a": 10,
+      "g": 0,
+      "cost": 0,
+      "emissions": 7901.138,
+      "score": 3950569,
+      "gap": 0,
+      "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "nodes": 1,
+      "budget": 1000000,
+      "verified": true
+    },
+    {
+      "price": 1000,
+      "cap": 20,
+      "s": 55,
+      "a": 10,
+      "g": 0,
+      "cost": 773280,
+      "emissions": 6818.546,
+      "score": 7591826,
+      "gap": 0,
+      "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "nodes": 1,
+      "budget": 800000,
+      "verified": true
+    },
+    {
+      "price": 6000,
+      "cap": 55,
+      "s": 90,
+      "a": 35,
+      "g": 0,
+      "cost": 1931175,
+      "emissions": 5318.703,
+      "score": 33843393,
+      "gap": 0,
+      "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "nodes": 1,
+      "budget": 2000000,
+      "verified": true
+    },
+    {
+      "price": 2975,
+      "cap": 40,
+      "s": 90,
+      "a": 90,
+      "g": 0,
+      "cost": 2989980,
+      "emissions": 4103.038,
+      "score": 15196518.05,
+      "gap": 0,
+      "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "nodes": 1,
+      "budget": 3025905,
+      "verified": true
+    }
+  ]
+}

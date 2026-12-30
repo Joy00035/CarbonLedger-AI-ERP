@@ -35,4 +35,4 @@
 - .venv/Scripts/python.exe -X utf8 validation/ai.py 讀取五張固定合成圖片並輸出 validation/ai.json。validation/fixtures.py 可於有 Arial 的 Windows 重製圖檔。
 - .venv/Scripts/python.exe validation/milp.py 將七組測試的解、差距與窮舉結果寫入 validation/milp.json。
 - 上述版本沒有多期庫存、真實供應商資料或法定申報介接。商用 ERP 仍透過自訂 CSV 交換資料。僅限單機示範。
-- archive/7791c21 是原始報告、程式、圖表、決賽簡報和腳本，用於比對。請使用 deliverables 的初賽版本。
+- archive/7791c21 是原始報告、程式、圖表、決賽簡報和腳本，用於比對。本目錄的文件僅供歷史對照，初賽請使用專案根目錄的整合版加上完整封面。

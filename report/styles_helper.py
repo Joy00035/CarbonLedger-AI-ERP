@@ -514,6 +514,9 @@ def add_table(doc, caption, headers, rows, col_widths_cm=None, font_size=10, rig
         if tot > 0 and abs(tot - 17.0) > 0.2:
             col_widths_cm = [w * 17.0 / tot for w in col_widths_cm]
 
+    for col, width in zip(tbl.columns, col_widths_cm):
+        col.width = Cm(width)
+
     def style_cell(cell, text, is_header=False, bg_hex=None, align=WD_ALIGN_PARAGRAPH.LEFT, width_cm=None):
         if width_cm is not None:
             cell.width = Cm(width_cm)

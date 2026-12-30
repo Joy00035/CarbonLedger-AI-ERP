@@ -18,7 +18,7 @@ const VIEW_META = {
   },
   bom: {
     title: '多階 BOM 碳足跡與碳調整毛利分析 (Multi-Level BOM PCF)',
-    subtitle: '針對 EU CBAM 納管三大核心 SKU 動態展開四階碳結構，實時精算碳調整後真實毛利率'
+    subtitle: '三項產品的四層足跡與毛利試算，採固定個案參數'
   },
   copilot: {
     title: 'AI 多代理人憑證解析工作台 (AI Document Copilot)',
@@ -30,7 +30,7 @@ const VIEW_META = {
   },
   'taiwan-fee': {
     title: '台灣碳費三級費率合規試算 (Taiwan Carbon Fee)',
-    subtitle: '單廠基線 (6,100 tCO2e) vs. 集團合併門檻 (32,000 tCO2e) 三級費率 (300 / 100 / 50 元) 與 EU CBAM 抵減精算'
+    subtitle: '單廠基線 (6,100 tCO2e) vs. 擴產情境 (32,000 tCO2e) 三級費率 (300 / 100 / 50 元) 與出口分攤示例'
   }
 };
 
@@ -126,7 +126,7 @@ function renderDashboard() {
             <span class="badge emerald">-${redPct}% 碳強度</span>
           </div>
           <div style="display:flex;justify-content:space-between;font-size:11px;color:#475569;margin-bottom:4px;">
-            <span>預設 ${s.defaultPcf} → 實測 ${s.actualPcf} → <strong>最佳化 ${s.optimizedPcf} t/t</strong></span>
+            <span>預設 ${s.defaultPcf} → 個案 ${s.actualPcf} → <strong>最佳化 ${s.optimizedPcf} t/t</strong></span>
             <span>碳後毛利 <strong>${s.adjMarginDefault}% → ${s.adjMarginOpt}%</strong></span>
           </div>
           <div class="bar-track">
@@ -164,7 +164,7 @@ function renderDashboard() {
     <div class="kpi-grid">
       <div class="kpi-card">
         <div class="kpi-top">
-          <span class="kpi-label">2026 年度企業總排放量</span>
+          <span class="kpi-label">2026 年度企業總排放量（模擬）</span>
           <span class="badge emerald">ISO 14064-1</span>
         </div>
         <div class="kpi-value">${k.liveTotalEmissions.toLocaleString('zh-TW')}<span class="kpi-unit">tCO2e</span></div>
@@ -176,31 +176,31 @@ function renderDashboard() {
 
       <div class="kpi-card blue">
         <div class="kpi-top">
-          <span class="kpi-label">EU CBAM 滿額等效年省</span>
+          <span class="kpi-label">出口全額碳價差額（試算）</span>
           <span class="badge blue">ETS €85/t</span>
         </div>
-        <div class="kpi-value">NT$1,545.5 萬<span class="kpi-unit">/年</span></div>
+        <div class="kpi-value">${fmtWan(k.cbamAnnualSavingNTD)}<span class="kpi-unit">/年</span></div>
         <div class="kpi-foot">
-          <span>避超額排放 <strong>5,195 t</strong> (-48.7%)</span>
-          <span class="muted">初期估算 265萬</span>
+          <span>參照差 <strong>${k.cbamAvoidedTons.toLocaleString()} t</strong></span>
+          <span class="muted">非實收效益</span>
         </div>
       </div>
 
       <div class="kpi-card indigo">
         <div class="kpi-top">
-          <span class="kpi-label">EU 出口碳調整後毛利率</span>
-          <span class="badge emerald">+4.1%p 修復</span>
+          <span class="kpi-label">出口毛利率（碳價試算）</span>
+          <span class="badge emerald">+${(k.avgCarbonAdjMarginAfter - k.avgCarbonAdjMarginBefore).toFixed(2)} 個百分點</span>
         </div>
         <div class="kpi-value">${k.avgCarbonAdjMarginAfter}%<span class="kpi-unit">vs ${k.avgCarbonAdjMarginBefore}%</span></div>
         <div class="kpi-foot">
-          <span>三大 CBAM 納管 SKU 加權毛利</span>
+          <span>三項產品按營收加權</span>
           <span>2,604 噸/年</span>
         </div>
       </div>
 
       <div class="kpi-card amber">
         <div class="kpi-top">
-          <span class="kpi-label">3 年期 ROI 與盤查減工</span>
+          <span class="kpi-label">3 年 ROI（樂觀假設）</span>
           <span class="badge amber">回收 7.2 月</span>
         </div>
         <div class="kpi-value">${k.roi3YrPct}%<span class="kpi-unit">NPV 837.2萬</span></div>
@@ -627,10 +627,10 @@ function renderBom() {
   const savingVsDefaultNTD = defSc.annualCbamNTD - sc.annualCbamNTD;
   const scLabel =
     scKey === 'default'
-      ? '歐盟預設值 (EU Default)'
+      ? '情境參照值 (Reference)'
       : scKey === 'actual'
-        ? '實測 BOM 數據 (Actual)'
-        : '綠色 MRP 最佳化 (Green-MRP)';
+        ? '個案 BOM 數據 (Baseline)'
+        : '低碳配置 (Green-MRP)';
 
   const skuTabsHtml = bom.items
     .map((s) => {
@@ -710,7 +710,7 @@ function renderBom() {
           <div style="display:flex;justify-content:space-between;font-size:11.2px;color:#475569;margin-top:3px;">
             <span>傳統毛利 ${tM}%</span>
             <span style="color:#dc2626;">預設碳後 ${dM}%</span>
-            <span style="color:#2563eb;">實測 ${aM}%</span>
+            <span style="color:#2563eb;">個案 ${aM}%</span>
             <span style="color:#047857;font-weight:800;">最佳化 ${oM}%</span>
           </div>
         </div>
@@ -725,9 +725,9 @@ function renderBom() {
       <div style="display:flex;align-items:center;gap:10px;">
         <span style="font-weight:800;font-size:12.5px;">碳足跡評估情境切換：</span>
         <div class="segmented" id="bomScenarioToggle">
-          <button class="seg-btn ${scKey === 'default' ? 'active' : ''}" data-sc="default">歐盟預設值 (EU Default)</button>
-          <button class="seg-btn ${scKey === 'actual' ? 'active' : ''}" data-sc="actual">實測 BOM 數據 (Actual)</button>
-          <button class="seg-btn ${scKey === 'optimized' ? 'active' : ''}" data-sc="optimized">綠色 MRP 最佳化 (Green-MRP)</button>
+          <button class="seg-btn ${scKey === 'default' ? 'active' : ''}" data-sc="default">情境參照值 (Reference)</button>
+          <button class="seg-btn ${scKey === 'actual' ? 'active' : ''}" data-sc="actual">個案 BOM 數據 (Baseline)</button>
+          <button class="seg-btn ${scKey === 'optimized' ? 'active' : ''}" data-sc="optimized">低碳配置 (Green-MRP)</button>
         </div>
       </div>
       <div style="font-size:12px;color:#475569;">
@@ -739,7 +739,7 @@ function renderBom() {
       <div class="kpi-card">
         <div class="kpi-top"><span class="kpi-label">單位產品碳足跡 (PCF)</span><span class="badge emerald">${scLabel.split(' ')[0]}</span></div>
         <div class="kpi-value">${sc.pcf.toFixed(2)}<span class="kpi-unit">tCO2e / 噸</span></div>
-        <div class="kpi-foot"><span>歐盟預設基準 ${defSc.pcf.toFixed(2)} t/t</span><span style="color:#047857;font-weight:700;">${scKey === 'default' ? '基準情境' : `-${(((defSc.pcf - sc.pcf) / defSc.pcf) * 100).toFixed(1)}%`}</span></div>
+        <div class="kpi-foot"><span>情境參照基準 ${defSc.pcf.toFixed(2)} t/t</span><span style="color:#047857;font-weight:700;">${scKey === 'default' ? '基準情境' : `-${(((defSc.pcf - sc.pcf) / defSc.pcf) * 100).toFixed(1)}%`}</span></div>
       </div>
       <div class="kpi-card rose">
         <div class="kpi-top"><span class="kpi-label">單噸 EU CBAM 碳成本</span><span class="badge rose">${activeSku.cnCode}</span></div>
@@ -747,12 +747,12 @@ function renderBom() {
         <div class="kpi-foot"><span>預設值單噸碳稅 ${fmtNTD(defSc.cbamCostPerTonNTD)}</span><span>售價 ${fmtNTD(activeSku.unitPriceNTD)}</span></div>
       </div>
       <div class="kpi-card blue">
-        <div class="kpi-top"><span class="kpi-label">碳調整後真實毛利率</span><span class="badge blue">傳統 ${sc.tradMarginPct}%</span></div>
+        <div class="kpi-top"><span class="kpi-label">碳調整後情境毛利率</span><span class="badge blue">傳統 ${sc.tradMarginPct}%</span></div>
         <div class="kpi-value">${sc.adjMarginPct}%<span class="kpi-unit">(${scKey === 'default' ? `-${sc.marginDropPct}%p` : `+${(sc.adjMarginPct - defSc.adjMarginPct).toFixed(1)}%p vs 預設`})</span></div>
         <div class="kpi-foot"><span>含製造成本與 CBAM 憑證扣減</span></div>
       </div>
       <div class="kpi-card amber">
-        <div class="kpi-top"><span class="kpi-label">本 SKU 年度 CBAM 成本節省</span><span class="badge emerald">${activeSku.euAnnualTons} 噸/年</span></div>
+        <div class="kpi-top"><span class="kpi-label">本 SKU 全額碳價差額</span><span class="badge emerald">${activeSku.euAnnualTons} 噸/年</span></div>
         <div class="kpi-value">${fmtWan(savingVsDefaultNTD)}<span class="kpi-unit">/年</span></div>
         <div class="kpi-foot"><span>年度隱含排放 ${sc.annualEmissions.toLocaleString()} tCO2e</span></div>
       </div>
@@ -774,7 +774,7 @@ function renderBom() {
                 <th>BOM 階層、投入項目與減碳工程對策</th>
                 <th class="text-center">品質</th>
                 <th class="text-right">預設值</th>
-                <th class="text-right">實測 BOM</th>
+                <th class="text-right">個案 BOM</th>
                 <th class="text-right">最佳化</th>
                 <th>當前情境佔比</th>
               </tr>
@@ -797,7 +797,7 @@ function renderBom() {
         <div class="card-header">
           <div>
             <h2 class="card-title">三大 EU CBAM SKU 碳強度與毛利保護對比</h2>
-            <div class="card-sub">紅：歐盟預設 ｜ 藍：實測 BOM ｜ 綠：綠色 MRP 最佳化</div>
+            <div class="card-sub">紅：情境參照 ｜ 藍：個案 BOM ｜ 綠：綠色 MRP 最佳化</div>
           </div>
         </div>
         <div class="chart-box" style="margin-bottom:8px;">
@@ -902,8 +902,8 @@ function renderCopilot() {
         </div>
 
         <div style="background:#f8fafc;border:1px solid var(--border);border-radius:9px;padding:10px 12px;font-size:11.5px;color:#475569;">
-          <strong style="color:#0f172a;">個案效益假設：</strong>
-          傳統人工辨識紙本電費單、英文 MTC 材質證明與查找排放係數平均需耗時 1,280 小時/年；透過本多代理人工作台自動化擷取與稽核，年盤查工時大幅縮減至 <strong>192 小時（-85.0%）</strong>，年省人力與查證成本 <strong>NT$186 萬</strong>。
+          <strong style="color:#0f172a;">樂觀情境（待實單驗證）</strong>
+          傳統人工辨識紙本電費單、英文 MTC 材質證明與查找排放係數若需 1,280 小時/年，導入後目標為 <strong>192 小時（-85.0%）</strong>，假設可節省人力與查證成本 <strong>NT$186 萬</strong>。
         </div>
       </div>
 
@@ -1177,22 +1177,22 @@ function renderMrp() {
 
     <div class="kpi-grid" style="margin-bottom:10px;">
       <div class="kpi-card" style="padding:10px 13px;">
-        <div class="kpi-top"><span class="kpi-label">最佳化 EU 出口總隱含排放</span><span class="badge emerald">2,604 噸</span></div>
+        <div class="kpi-top"><span class="kpi-label">出口情境總排放</span><span class="badge emerald">2,604 噸</span></div>
         <div class="kpi-value" style="font-size:21px;">${m.optimized.totalEmissions.toLocaleString()}<span class="kpi-unit">tCO2e</span></div>
-        <div class="kpi-foot"><span>較 EU 預設 (10,663t) 減排</span><strong style="color:#047857;">-${m.savings.vsDefaultTCO2e.toLocaleString()} t</strong></div>
+        <div class="kpi-foot"><span>較參照值 (10,663t) 減少</span><strong style="color:#047857;">-${m.savings.vsDefaultTCO2e.toLocaleString()} t</strong></div>
       </div>
       <div class="kpi-card blue" style="padding:10px 13px;">
-        <div class="kpi-top"><span class="kpi-label">較 EU 預設值節省 CBAM 成本</span><span class="badge blue">ETS €${p.etsPrice}</span></div>
+        <div class="kpi-top"><span class="kpi-label">較參照值的全額碳價差額</span><span class="badge blue">ETS €${p.etsPrice}</span></div>
         <div class="kpi-value" style="font-size:21px;">${fmtWan(m.savings.cbamSavingVsDefaultNTD)}<span class="kpi-unit">/年</span></div>
-        <div class="kpi-foot"><span>預設稅負 ${fmtWan(m.baseline.euDefaultCbamNTD)}</span><span>優化後 ${fmtWan(m.optimized.cbamCostNTD)}</span></div>
+        <div class="kpi-foot"><span>參照成本 ${fmtWan(m.baseline.euDefaultCbamNTD)}</span><span>優化後 ${fmtWan(m.optimized.cbamCostNTD)}</span></div>
       </div>
       <div class="kpi-card indigo" style="padding:10px 13px;">
-        <div class="kpi-top"><span class="kpi-label">含 CBAM 淨省落地成本</span><span class="badge emerald">採購+綠電+碳稅</span></div>
+        <div class="kpi-top"><span class="kpi-label">較 BOM 基線的成本差額</span><span class="badge emerald">採購+綠電+碳價</span></div>
         <div class="kpi-value" style="font-size:21px;color:${m.savings.netLandedSavingVsActualNTD >= 0 ? '#047857' : '#b91c1c'};">${fmtWan(m.savings.netLandedSavingVsActualNTD)}<span class="kpi-unit">/年</span></div>
         <div class="kpi-foot"><span>低碳料綠電溢價 ${fmtWan(m.savings.materialPremiumNTD)}</span><span>${m.savings.netLandedSavingVsActualNTD >= 0 ? '足以抵銷溢價' : '溢價高於節省金額'}</span></div>
       </div>
       <div class="kpi-card amber" style="padding:10px 13px;">
-        <div class="kpi-top"><span class="kpi-label">總採購與碳稅落地金額</span><span class="badge amber">決策目標函數</span></div>
+        <div class="kpi-top"><span class="kpi-label">總採購與碳價試算金額</span><span class="badge amber">決策目標函數</span></div>
         <div class="kpi-value" style="font-size:21px;">${(m.optimized.totalLandedCostNTD / 1e6).toFixed(1)}<span class="kpi-unit">百萬 TWD</span></div>
         <div class="kpi-foot"><span>單噸碳成本 ${fmtNTD(p.carbonUnitNTD)}</span><span>匯率 ${p.fxRate.toFixed(1)}</span></div>
       </div>
@@ -1255,7 +1255,7 @@ function renderMrp() {
           減碳權重 ${m.lowestCost.weight}%、綠電 ${m.lowestCost.greenPowerPct}%，
           排放 ${m.lowestCost.totalEmissions.toLocaleString()} tCO2e，年成本 ${fmtWan(m.lowestCost.totalLandedCostNTD)}。
           <button class="btn btn-secondary btn-sm" id="applyLowestCost" ${m.lowestCost.totalLandedCostNTD === m.optimized.totalLandedCostNTD ? 'disabled' : ''}>
-            ${m.lowestCost.totalLandedCostNTD === m.optimized.totalLandedCostNTD ? '已是最低成本' : `套用方案 · 年省 ${fmtWan(m.optimized.totalLandedCostNTD - m.lowestCost.totalLandedCostNTD)}`}
+            ${m.lowestCost.totalLandedCostNTD === m.optimized.totalLandedCostNTD ? '已是最低成本' : `套用方案 · 差額 ${fmtWan(m.optimized.totalLandedCostNTD - m.lowestCost.totalLandedCostNTD)}`}
           </button>
         </div>
       </div>
@@ -1325,7 +1325,7 @@ function renderTaiwanFee() {
           <div class="muted" style="font-size:11.5px;margin-top:2px;">${t.code}</div>
           <div class="tier-rate" style="color:${tierColors[idx]};">NT$${t.rateNTD}<span style="font-size:12px;font-weight:600;color:#64748b;"> / tCO2e</span></div>
           <div style="border-top:1px solid #e2e8f0;margin:8px 0;padding-top:8px;">
-            <div style="font-size:11px;color:#64748b;">法定應繳年度碳費（應計費 ${f.chargeableBase.toLocaleString()} t）</div>
+            <div style="font-size:11px;color:#64748b;">年度碳費試算（應計費 ${f.chargeableBase.toLocaleString()} t）</div>
             <div class="tier-fee">${fmtNTD(t.annualFeeNTD)} <span style="font-size:12px;font-weight:700;color:${tierColors[idx]};">(${(t.annualFeeNTD / 10000).toFixed(1)} 萬)</span></div>
             <div style="font-size:11px;color:#475569;">
               ${idx === 0 ? '無自主減量優惠折扣基準' : `較一般費率年省 <strong style="color:#047857;">${fmtWan(saveVsGen)} (-${savePct}%)</strong>`}
@@ -1344,13 +1344,13 @@ function renderTaiwanFee() {
           <span style="font-weight:800;font-size:12.5px;">法規情境切換：</span>
           <div class="segmented" id="twFeeModeToggle">
             <button class="seg-btn ${p.mode === 'single' ? 'active' : ''}" data-mode="single">單廠基線 (銳鋒 6,100 t · 未達門檻)</button>
-            <button class="seg-btn ${p.mode === 'group' ? 'active' : ''}" data-mode="group">集團擴張情境 (32,000 t · 達 2.5 萬噸門檻)</button>
+            <button class="seg-btn ${p.mode === 'group' ? 'active' : ''}" data-mode="group">單廠擴產情境 (32,000 t · 達 2.5 萬噸門檻)</button>
           </div>
         </div>
 
         <div style="display:flex;align-items:center;gap:16px;">
           <div style="display:flex;align-items:center;gap:8px;${p.mode === 'single' ? 'opacity:0.45;pointer-events:none;' : ''}">
-            <span class="form-label">集團 S1+S2 排放：</span>
+            <span class="form-label">擴產 S1+S2 排放：</span>
             <input type="range" id="slGroupEmissions" min="25000" max="80000" step="1000" value="${p.emissionsTCO2e}" style="width:140px;"/>
             <strong class="num" id="valGroupEmissions" style="color:#047857;min-width:85px;">${Number(p.emissionsTCO2e).toLocaleString()} t</strong>
           </div>
@@ -1381,9 +1381,9 @@ function renderTaiwanFee() {
         <div class="card-header">
           <div>
             <h2 class="card-title">台灣碳費三級費率年度成本視覺化比較</h2>
-            <div class="card-sub">提出自主減量計畫升級至優惠費率 A，最高可降低 83.3% 台灣碳費支出</div>
+            <div class="card-sub">同一計費基數下，優惠 A 費率較一般費率低 83.3%。資格需另核定</div>
           </div>
-          <span class="badge emerald">5 年累計最高省 ${fmtWan(f.savingGeneralToA * 5)}</span>
+          <span class="badge emerald">固定參數 5 年差額 ${fmtWan(f.savingGeneralToA * 5)}</span>
         </div>
         <div class="chart-box">
           ${renderTaiwanFeeChart(f.tiers)}
@@ -1393,8 +1393,8 @@ function renderTaiwanFee() {
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">台歐雙軌合規策略：台灣碳費 × EU CBAM 抵減矩陣</h2>
-            <div class="card-sub">已繳納之台灣碳費可於 EU CBAM 申報時依法主張「境外已付碳價抵減」</div>
+            <h2 class="card-title">台灣碳費與出口占比分攤</h2>
+            <div class="card-sub">依出口噸數占比試算內部成本，不能直接作為 CBAM 抵減額</div>
           </div>
         </div>
         <div class="table-wrap" style="margin-bottom:10px;">
@@ -1403,7 +1403,7 @@ function renderTaiwanFee() {
               <tr>
                 <th>法規維度</th>
                 <th>單廠基線 (6,100 t)</th>
-                <th>集團情境 (${f.totalEmissions.toLocaleString()} t)</th>
+                <th>試算情境 (${f.totalEmissions.toLocaleString()} t)</th>
               </tr>
             </thead>
             <tbody>
@@ -1414,24 +1414,24 @@ function renderTaiwanFee() {
               </tr>
               <tr>
                 <td><strong>EU CBAM (42% 歐盟出口)</strong></td>
-                <td>直接納管，滿額等效省 <strong>NT$1,545.5 萬/年</strong></td>
-                <td>台灣已繳碳費依出口比例可抵減 CBAM</td>
+                <td>產品範圍與進口人資格待核對</td>
+                <td>假設按出口噸數占比分攤</td>
               </tr>
               <tr>
-                <td><strong>估計可抵減 EU CBAM 額度</strong></td>
-                <td class="muted">無台灣碳費可抵 (全額依 ETS 計價)</td>
-                <td style="color:#047857;font-weight:700;">優惠 B 抵減 ${fmtNTD(f.cbamOffsetNote.deductibleCreditB)} / 年</td>
+                <td><strong>出口分攤示例</strong></td>
+                <td class="muted">試算費用為零</td>
+                <td style="color:#047857;font-weight:700;">優惠 B 分攤 ${fmtNTD(f.cbamOffsetNote.deductibleCreditB)} / 年</td>
               </tr>
               <tr>
                 <td><strong>CarbonLedger 系統對策</strong></td>
-                <td>BOM 實測 PCF + Green-MRP 降本</td>
-                <td>一鍵匯出自主減量計畫追蹤與查證佐證</td>
+                <td>比較個案 BOM 與採購情境</td>
+                <td>比較不同費率下的成本</td>
               </tr>
             </tbody>
           </table>
         </div>
         <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:9px;padding:9px 12px;font-size:11.5px;color:#1e3a8a;line-height:1.45;">
-          <strong>法規精算洞見（環部氣字第 1139109435 號）：</strong>交叉臨界點 E − 25,000 = 0.2E 為 <strong>31,250 tCO2e</strong>；集團達 <strong>32,000 tCO2e</strong> 時，若屬高碳洩漏風險事業並核定自主減量計畫（K=0, 係數 0.2 → 6,400 t），優惠 B 僅 <strong>NT$64 萬</strong>、優惠 A 僅 <strong>NT$32 萬</strong>，更優於標準扣除 K 值（7,000 t → 70 萬 / 35 萬）！
+          <strong>兩種基數比較示例：</strong>交叉臨界點 E − 25,000 = 0.2E 為 <strong>31,250 tCO2e</strong>；假設排放達 <strong>32,000 tCO2e</strong> 時，若屬高碳洩漏風險事業並核定自主減量計畫（K=0, 係數 0.2 → 6,400 t），優惠 B 僅 <strong>NT$64 萬</strong>、優惠 A 僅 <strong>NT$32 萬</strong>，更優於標準扣除 K 值（7,000 t → 70 萬 / 35 萬）！
         </div>
       </div>
     </div>
