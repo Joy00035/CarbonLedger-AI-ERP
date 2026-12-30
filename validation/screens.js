@@ -1,0 +1,16 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict')
+const server=require('../app/server')(0,':memory:')
+server.on('listening',async()=>{let b
+try{
+ b=await chromium.launch({channel:'msedge',headless:true})
+ const p=await b.newPage({viewport:{width:1380,height:960}})
+ await p.goto('http://127.0.0.1:'+server.address().port)
+ await p.waitForSelector('#products table')
+ await p.fill('#reviewer','QA')
+ await p.click('#preview');await p.click('#approve');await p.waitForSelector('#journal table')
+ assert.match(await p.innerText('#products'),/1.76/)
+ await p.screenshot({path:'assets/book.png',fullPage:true})
+ await p.click('#buy');await p.waitForSelector('svg')
+ await p.screenshot({path:'assets/plan.png',fullPage:true})
+ console.log('PASS Edge')
+}finally{if(b)await b.close();server.close()}})

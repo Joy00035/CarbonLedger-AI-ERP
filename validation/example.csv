@@ -1,0 +1,3 @@
+id,sku,type,qty,unit,factor
+PO-001,M12,PO,1450,t,1.2
+WO-001,M12,WO,800000,kWh,0.474
