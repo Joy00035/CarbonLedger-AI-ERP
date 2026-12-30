@@ -312,6 +312,17 @@ const CARBON_ACCOUNTS = [
   { code: 'C-5201', name: 'CBAM 隱含碳義務準備 (CBAM Obligation)', type: '負債', normalSide: 'Cr' }
 ];
 
+const FINANCIAL_ACCOUNTS = [
+  { code: '1141', name: '原物料存貨', type: '資產', normalSide: 'Dr' },
+  { code: '1142', name: '在製品存貨', type: '資產', normalSide: 'Dr' },
+  { code: '1143', name: '製成品存貨', type: '資產', normalSide: 'Dr' },
+  { code: '2141', name: '應付帳款', type: '負債', normalSide: 'Cr' },
+  { code: '2171', name: '應付費用', type: '負債', normalSide: 'Cr' },
+  { code: '5121', name: '製造費用-水電費', type: '費用', normalSide: 'Dr' },
+  { code: '5125', name: '製造費用-燃料與運費', type: '費用', normalSide: 'Dr' },
+  { code: '5111', name: '銷貨成本', type: '費用', normalSide: 'Dr' }
+];
+
 // Initial Balanced Double-Entry Carbon Ledger Transactions
 const INITIAL_LEDGER_ENTRIES = [
   {
@@ -680,6 +691,7 @@ module.exports = {
   ALERTS,
   SKUS,
   CARBON_ACCOUNTS,
+  FINANCIAL_ACCOUNTS,
   INITIAL_LEDGER_ENTRIES,
   COPILOT_SAMPLES
 };

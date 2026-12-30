@@ -12,10 +12,13 @@ const {
   ALERTS,
   SKUS,
   CARBON_ACCOUNTS,
+  FINANCIAL_ACCOUNTS,
   INITIAL_LEDGER_ENTRIES,
   COPILOT_SAMPLES
 } = require('./data/seed');
 
+const { EMISSION_FACTORS, REGULATORY_REFERENCES } = require('./data/reference-data');
+const { openAudit, digest } = require('./audit');
 const PORT = Number(process.env.PORT) || 3721;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
@@ -27,6 +30,16 @@ const db = new DatabaseSync(dbPath);
 db.exec(`CREATE TABLE IF NOT EXISTS posted_entries (
   seq INTEGER PRIMARY KEY, doc_no TEXT UNIQUE NOT NULL, payload TEXT NOT NULL
 )`);
+let audit;
+db.exec('BEGIN IMMEDIATE');
+try {
+  audit = openAudit(db);
+  db.exec('COMMIT');
+} catch (error) {
+  db.exec('ROLLBACK');
+  db.close();
+  throw error;
+}
 const insertEntry = db.prepare('INSERT INTO posted_entries VALUES (?, ?, ?)');
 const ledgerEntries = db.prepare('SELECT payload FROM posted_entries ORDER BY seq DESC').all()
   .map(row => JSON.parse(row.payload)).concat(INITIAL_LEDGER_ENTRIES);
@@ -48,6 +61,16 @@ function positive(value, label) {
   return value;
 }
 
+function field(value, fallback, limit = 100) {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'string' || !value.trim() || value.length > limit) throw new RequestError(`文字欄位請填寫 1 至 ${limit} 字`);
+  return value.trim();
+}
+
+function trace(entry) {
+  return entry.traceability || { sku: entry.sku, facility: '未指定', batchId: entry.erpDocNo };
+}
+
 function validateEntries(entries) {
   const seen = new Set(ledgerEntries.map(e => e.erpDocNo));
   for (const entry of entries) {
@@ -61,10 +84,14 @@ function validateEntries(entries) {
 function commitEntries(entries) {
   validateEntries(entries);
   const postedAt = new Date().toISOString();
-  const posted = entries.map((e, i) => ({ ...e, id: `CL-2026-${entrySeq + i}`, postedAt }));
+  const posted = entries.map((e, i) => ({ ...e, origin: 'local', traceability: trace(e), id: `CL-2026-${entrySeq + i}`, postedAt }));
   db.exec('BEGIN IMMEDIATE');
   try {
-    posted.forEach((entry, i) => insertEntry.run(entrySeq + i, entry.erpDocNo, JSON.stringify(entry)));
+    posted.forEach((entry, i) => {
+      const row = { seq: entrySeq + i, doc_no: entry.erpDocNo, payload: JSON.stringify(entry) };
+      insertEntry.run(row.seq, row.doc_no, row.payload);
+      audit.append(row);
+    });
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');
@@ -78,6 +105,35 @@ function commitEntries(entries) {
 function postEntry(res, entry) {
   const [posted] = commitEntries([entry]);
   return sendJson(res, 201, { entry: posted, trialBalance: computeTrialBalance() });
+}
+
+function postOnce(res, route, body, build) {
+  const key = field(body.idempotencyKey, randomUUID(), 128);
+  if (key.length < 8) throw new RequestError('請求鍵至少 8 字元');
+  const fingerprint = digest(JSON.stringify([route, Object.keys(body).sort().map(k => [k, body[k]])]));
+  const previous = ledgerEntries.find(e => e.requestKey === key);
+  if (previous) {
+    if (previous.fingerprint !== fingerprint) throw new RequestError('請求鍵已用於其他操作', 409);
+    return sendJson(res, 200, { entry: previous, duplicate: true, trialBalance: computeTrialBalance() });
+  }
+  return postEntry(res, { ...build(), requestKey: key, fingerprint });
+}
+
+function reverseEntry(id, body) {
+  const original = ledgerEntries.find(e => e.id === id);
+  if (!original) throw new RequestError('找不到原分錄', 404);
+  if (original.reversalOf || ledgerEntries.some(e => e.reversalOf === id)) {
+    throw new RequestError('沖銷分錄或已沖銷交易無法再次沖銷', 409);
+  }
+  const reason = field(body.reason, null, 240);
+  if (!reason) throw new RequestError('請填寫沖銷原因');
+  const swap = e => ({ ...e, debitAcc: e.creditAcc, creditAcc: e.debitAcc });
+  return {
+    ...original, erpDocNo: `REV-${id}`, docTypeLabel: `沖銷 ${original.docTypeLabel}`,
+    summary: `沖銷 ${original.erpDocNo}：${reason}`, reversalOf: id, reversalReason: reason,
+    baselineReversal: !original.postedAt, source: '沖銷', traceability: trace(original),
+    financialEntry: swap(original.financialEntry), carbonEntry: swap(original.carbonEntry)
+  };
 }
 
 async function readUpload(req, limit) {
@@ -106,11 +162,11 @@ function liveInventory() {
   const monthlyTrajectory = MONTHLY_TRAJECTORY.map(row => ({ ...row }));
   const totals = { scope1: BASELINE_2026.scope1, scope2: BASELINE_2026.scope2, scope3: BASELINE_2026.scope3 };
   for (const entry of ledgerEntries) {
-    if (!entry.postedAt || entry.scope === 'CBAM 結轉') continue;
+    if (!entry.postedAt || entry.baselineReversal || entry.scope === 'CBAM 結轉') continue;
     const key = { 'Scope 1': 'scope1', 'Scope 2': 'scope2', 'Scope 3': 'scope3' }[entry.scope];
     if (!key) continue;
     const month = monthlyTrajectory[Number(entry.date.slice(5, 7)) - 1];
-    const value = entry.carbonEntry.tCO2e;
+    const value = (entry.reversalOf ? -1 : 1) * entry.carbonEntry.tCO2e;
     month[key] = round2(month[key] + value);
     month.total = round2(month.total + value);
     totals[key] = round2(totals[key] + value);
@@ -156,60 +212,40 @@ async function parseBody(req) {
 }
 
 function computeTrialBalance() {
-  const accountMap = new Map();
-  CARBON_ACCOUNTS.forEach((acc) => {
-    accountMap.set(`${acc.code} ${acc.name.split(' ')[0]}`, {
-      code: acc.code,
-      name: acc.name,
-      type: acc.type,
-      debit: 0,
-      credit: 0
-    });
-  });
-
-  let totalCarbonDr = 0;
-  let totalCarbonCr = 0;
-  let totalFinDr = 0;
-  let totalFinCr = 0;
-
-  ledgerEntries.forEach((e) => {
-    const c = Number(e.carbonEntry.tCO2e) || 0;
-    const f = Number(e.financialEntry.amountNTD) || 0;
-    totalCarbonDr += c;
-    totalCarbonCr += c;
-    totalFinDr += f;
-    totalFinCr += f;
-
-    const drKey = e.carbonEntry.debitAcc;
-    const crKey = e.carbonEntry.creditAcc;
-
-    if (!accountMap.has(drKey)) {
-      accountMap.set(drKey, { code: drKey.split(' ')[0], name: drKey, type: '資產/損益', debit: 0, credit: 0 });
+  function summarize(catalog, field, amount) {
+    const accounts = new Map(catalog.map(a => [a.code, { ...a, debit: 0, credit: 0 }]));
+    for (const entry of ledgerEntries) {
+      const pair = entry[field];
+      for (const side of ['debit', 'credit']) {
+        const name = pair[side + 'Acc'];
+        const code = name.split(' ')[0];
+        if (!accounts.has(code)) accounts.set(code, { code, name, debit: 0, credit: 0 });
+        accounts.get(code)[side] += pair[amount];
+      }
     }
-    if (!accountMap.has(crKey)) {
-      accountMap.set(crKey, { code: crKey.split(' ')[0], name: crKey, type: '負債/資產', debit: 0, credit: 0 });
+    const rows = [...accounts.values()].filter(a => a.debit || a.credit);
+    const total = side => round2(rows.reduce((sum, a) => sum + a[side], 0));
+    return {
+      debit: total('debit'), credit: total('credit'),
+      rows: rows.map(a => ({ ...a, debit: round2(a.debit), credit: round2(a.credit), netBalance: round2(a.debit - a.credit) }))
+    };
+  }
+  const carbon = summarize(CARBON_ACCOUNTS, 'carbonEntry', 'tCO2e');
+  const financial = summarize(FINANCIAL_ACCOUNTS, 'financialEntry', 'amountNTD');
+  const traceability = {};
+  for (const [key, group] of Object.entries({ bySku: 'sku', byFacility: 'facility', byBatch: 'batchId', byScope: 'scope' })) {
+    const totals = new Map();
+    for (const e of ledgerEntries) {
+      const label = group === 'scope' ? e.scope : trace(e)[group];
+      totals.set(label, (totals.get(label) || 0) + (e.reversalOf ? -1 : 1) * e.carbonEntry.tCO2e);
     }
-    accountMap.get(drKey).debit = round2(accountMap.get(drKey).debit + c);
-    accountMap.get(crKey).credit = round2(accountMap.get(crKey).credit + c);
-  });
-
-  const accounts = Array.from(accountMap.values())
-    .filter((a) => a.debit > 0 || a.credit > 0)
-    .map((a) => ({
-      ...a,
-      netBalance: round2(a.debit - a.credit)
-    }));
-
-  const diff = round2(totalCarbonDr - totalCarbonCr);
+    traceability[key] = Object.fromEntries([...totals].map(([k, v]) => [k, round2(v)]));
+  }
   return {
-    totalCarbonDr: round2(totalCarbonDr),
-    totalCarbonCr: round2(totalCarbonCr),
-    carbonDiff: diff,
-    balanced: Math.abs(diff) < 0.001,
-    totalFinDr: Math.round(totalFinDr),
-    totalFinCr: Math.round(totalFinCr),
-    entryCount: ledgerEntries.length,
-    accounts
+    totalCarbonDr: carbon.debit, totalCarbonCr: carbon.credit, carbonDiff: round2(carbon.debit - carbon.credit),
+    totalFinDr: financial.debit, totalFinCr: financial.credit, financialDiff: round2(financial.debit - financial.credit),
+    balanced: carbon.debit === carbon.credit && financial.debit === financial.credit,
+    entryCount: ledgerEntries.length, accounts: carbon.rows, financialAccounts: financial.rows, traceability
   };
 }
 
@@ -418,6 +454,7 @@ function solveGreenMrp({ carbonWeight = 65, etsPrice = 85, greenPowerPct = 40, f
   });
 
   return {
+    factorSources: EMISSION_FACTORS.filter(f => ['DEMO-BF-BOF-STEEL', 'DEMO-EAF-STEEL', 'DEMO-PRIMARY-ALUMINUM', 'DEMO-RECYCLED-ALUMINUM', 'TW-EF-2024-AVERAGE'].includes(f.id)),
     params: { carbonWeight: cw, etsPrice: ets, greenPowerPct: gp, fxRate: fx, carbonUnitNTD },
     suppliers,
     baseline: {
@@ -689,10 +726,15 @@ function makeEntry(body) {
     }
   };
   const tpl = templates[docType];
+  const factorSource = field(body.factorSource, '手動輸入係數', 240);
+  const factorVersion = field(body.factorVersion, 'manual-v1', 80);
   return {
     date, erpDocNo: erpDocNo.toUpperCase(), docType, docTypeLabel: tpl.docTypeLabel,
     counterparty: body.counterparty?.trim() || '模擬交易',
     sku, summary: `${tpl.docTypeLabel} ${sku} · ${qty} 噸 × ${unitEmission} tCO2e/噸`,
+    traceability: { sku, batchId: field(body.batchId, erpDocNo.toUpperCase()), facility: field(body.facility, '未指定') },
+    factorSource, factorVersion,
+    activity: { quantity: qty, unit: '公噸產品', emissionFactor: unitEmission, factorSource, factorVersion, reviewStatus: '待人工覆核' },
     scope: tpl.scope, dqr: '人工輸入',
     financialEntry: { debitAcc: tpl.debitFinAcc, creditAcc: tpl.creditFinAcc, amountNTD },
     carbonEntry: { debitAcc: tpl.debitCarbonAcc, creditAcc: tpl.creditCarbonAcc, tCO2e },
@@ -782,7 +824,8 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/ledger' && req.method === 'GET') {
       return sendJson(res, 200, {
         persistent: dbPath !== ':memory:',
-        entries: ledgerEntries,
+        entries: ledgerEntries.map(e => ({ ...e, traceability: trace(e) })),
+        financialAccounts: FINANCIAL_ACCOUNTS, revision: ledgerEntries.length - INITIAL_LEDGER_ENTRIES.length,
         trialBalance: computeTrialBalance(),
         accounts: CARBON_ACCOUNTS
       });
@@ -790,7 +833,24 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/ledger/entries' && req.method === 'POST') {
       const body = await parseBody(req);
-      return postEntry(res, makeEntry(body));
+      return postOnce(res, pathname, body, () => makeEntry(body));
+    }
+
+    const reverse = pathname.match(/^\/api\/ledger\/entries\/([^/]+)\/reverse$/);
+    if (reverse && req.method === 'POST') {
+      const body = await parseBody(req);
+      return postOnce(res, pathname, body, () => reverseEntry(reverse[1], body));
+    }
+
+    if (pathname === '/api/audit' && req.method === 'GET') {
+      const limit = Number(parsedUrl.searchParams.get('limit') ?? 100);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new RequestError('請指定 1 至 1000 筆');
+      return sendJson(res, 200, audit.history(limit));
+    }
+
+    if (pathname === '/api/reference-data' && req.method === 'GET') {
+      return sendJson(res, 200, { dataStatus: 'prototype_reference_catalog', lastReviewedOn: null,
+        factors: EMISSION_FACTORS, regulations: REGULATORY_REFERENCES });
     }
 
     if (pathname === '/api/erp/preview' && req.method === 'POST') {
@@ -806,7 +866,7 @@ const server = http.createServer(async (req, res) => {
             row[field] = Number(row[field]);
           }
           if (!Number.isSafeInteger(row.amountNTD)) throw new RequestError('金額須為整數');
-          return { ...makeEntry(row), dqr: '匯入資料', source: 'ERP 批次匯入', factorSource: 'ERP 匯入欄位 unitEmission' };
+          return { ...makeEntry({ ...row, factorSource: 'ERP 匯入欄位 unitEmission', factorVersion: 'erp-v1' }), dqr: '匯入資料', source: 'ERP 批次匯入' };
         } catch (err) {
           throw new RequestError(`第 ${row.row} 列：${err.message}`);
         }
@@ -866,20 +926,25 @@ const server = http.createServer(async (req, res) => {
       positive(draft.amountNTD, '金額');
       const draftId = randomUUID();
       if (drafts.size >= 100) drafts.delete(drafts.keys().next().value);
+      const ref = EMISSION_FACTORS.find(f => f.value === draft.emissionFactor && f.unit === draft.factorUnit);
+      Object.assign(draft, { analysisId: draftId, factorVersion: ref?.version || 'sample-v1',
+        factorValidFrom: ref?.validFrom, factorValidTo: ref?.validTo, reviewStatus: ref?.reviewStatus });
       drafts.set(draftId, draft);
       return sendJson(res, 200, { ...draft, draftId });
     }
 
     if (pathname === '/api/copilot/approve' && req.method === 'POST') {
-      const { draftId } = await parseBody(req);
-      const d = drafts.get(draftId);
+      const { draftId, analysisId } = await parseBody(req);
+      const d = drafts.get(draftId ?? analysisId);
       if (!d) throw new RequestError('請先重新解析憑證，再核准過帳。', 409);
-      drafts.delete(draftId);
+      drafts.delete(draftId ?? analysisId);
       return postEntry(res, {
         date: '2026-12-28', erpDocNo: d.erpDocNo, docType: d.docType, docTypeLabel: d.docTypeLabel,
         counterparty: d.vendor, sku: d.sku, scope: d.scope,
         summary: `${d.title} · ${d.activityValue} ${d.activityUnit} × ${d.emissionFactor} ${d.factorUnit}`,
-        factorSource: d.factorSource,
+        factorSource: d.factorSource, factorVersion: d.factorVersion,
+        activity: { quantity: d.activityValue, unit: d.activityUnit, emissionFactor: d.emissionFactor,
+          factorSource: d.factorSource, factorVersion: d.factorVersion, reviewStatus: d.reviewStatus },
         dqr: d.dqrScore ? `DQR ${d.dqrScore}` : '人工覆核',
         financialEntry: { debitAcc: d.debitFinAcc, creditAcc: d.creditFinAcc, amountNTD: d.amountNTD },
         carbonEntry: { debitAcc: d.debitCarbonAcc, creditAcc: d.creditCarbonAcc, tCO2e: d.calculatedTCO2e },

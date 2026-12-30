@@ -148,6 +148,32 @@ test('reviewed amount is retained and images must use supported formats', async 
   await request('/copilot/ocr', { invalid: true }, 400);
 });
 
+test('audit, reference versions and idempotent reversals cover both ledgers', async () => {
+  const before = await request('/dashboard');
+  const body = { ...transaction, erpDocNo: 'AUDIT-01', batchId: 'A-1', facility: '岡山',
+    factorVersion: 'test-v1', factorSource: '測試', idempotencyKey: 'audit-key-01' };
+  const { entry, trialBalance } = await request('/ledger/entries', body, 201);
+  assert.equal(trialBalance.traceability.byFacility['岡山'], 39.5);
+  assert.equal(entry.activity.factorVersion, 'test-v1');
+  assert.equal((await request('/ledger/entries', body)).duplicate, true);
+  await request('/ledger/entries', { ...body, quantity: 10 }, 409);
+  const path = `/ledger/entries/${entry.id}/reverse`;
+  const reason = { reason: '重複請購', idempotencyKey: 'reverse-key-01' };
+  const result = await request(path, reason, 201);
+  assert.equal(result.entry.financialEntry.creditAcc, entry.financialEntry.debitAcc);
+  assert.equal(result.entry.carbonEntry.debitAcc, entry.carbonEntry.creditAcc);
+  assert.equal(result.trialBalance.traceability.byBatch['A-1'], 0);
+  assert.equal(result.trialBalance.financialDiff, 0);
+  assert.equal((await request(path, reason)).duplicate, true);
+  await request(path, { reason: 'again' }, 409);
+  await request(`/ledger/entries/${result.entry.id}/reverse`, { reason: 'again' }, 409);
+  assert.deepEqual((await request('/dashboard')).monthlyTrajectory, before.monthlyTrajectory);
+  const audit = await request('/audit?limit=2');
+  assert.equal(audit.entries[0].action, 'REVERSE');
+  assert.equal(audit.entries[0].previousHash, audit.entries[1].hash);
+  assert.ok((await request('/reference-data')).regulations.length);
+});
+
 test('a fresh server instance restores confirmed entries and rejects replays', async t => {
   const fs = require('node:fs');
   const path = require('node:path');

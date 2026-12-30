@@ -318,6 +318,7 @@ function renderLedger() {
   const tb = data.trialBalance;
   const container = document.getElementById('view-ledger');
 
+  const reversed = new Set(data.entries.map(e => e.reversalOf));
   const rowsHtml = data.entries
     .map((e) => {
       const typeBadge =
@@ -335,7 +336,7 @@ function renderLedger() {
           <td style="max-width:215px;">
             <div style="font-weight:700;font-size:11.8px;">${escapeHtml(e.counterparty)}</div>
             <div class="muted" style="font-size:11px;line-height:1.3;">${escapeHtml(e.summary)}</div>
-            ${e.postedAt ? `<details><summary>過帳紀錄</summary>${e.scope} · ${new Date(e.postedAt).toLocaleString('zh-TW')}<br>${escapeHtml(e.factorSource || '手動輸入係數')}</details>` : ''}
+            ${e.postedAt ? `<details><summary>過帳紀錄</summary>${e.scope} · ${new Date(e.postedAt).toLocaleString('zh-TW')}<br>${escapeHtml(e.factorSource || '未記錄係數來源')} · ${escapeHtml(e.factorVersion || '未記錄版本')}</details>` : ''}
           </td>
           <td>
             <div class="entry-pair">
@@ -356,6 +357,9 @@ function renderLedger() {
           </td>
           <td class="text-center">
             <span class="badge emerald">${e.dqr}</span>
+            <div class="muted">${escapeHtml(e.traceability.facility)}<br>${escapeHtml(e.traceability.batchId)}</div>
+            ${e.reversalOf ? `沖銷 ${e.reversalOf}` : reversed.has(e.id) ? '已沖銷' :
+              `<button type="button" class="btn btn-secondary btn-sm" data-reverse="${e.id}">沖銷</button>`}
           </td>
         </tr>
       `;
@@ -406,6 +410,22 @@ function renderLedger() {
       </div>
     </div>
 
+    <details class="card upload-panel" id="auditPanel">
+      <summary>財務試算、批次追蹤與稽核紀錄（${state.audit.revision} 筆）</summary>
+      <h3>財務科目 · 新台幣</h3>
+      ${tb.financialAccounts.map(a => `<div class="trial-row"><strong>${a.code} ${a.name}</strong>
+        <span>借 ${fmtNTD(a.debit)}</span><span>貸 ${fmtNTD(a.credit)}</span></div>`).join('')}
+      ${Object.entries({ bySku: 'SKU', byFacility: '廠區', byBatch: '批次', byScope: '範疇' }).map(([key, name]) => `
+        <details><summary>依${name}彙總分錄淨額（含移轉）</summary>
+        ${Object.entries(tb.traceability[key]).map(([label, n]) => `<p>${escapeHtml(label)} · ${n} tCO₂e</p>`).join('')}</details>`).join('')}
+      <h3>最近 100 筆操作 · SHA-256 雜湊鏈</h3>
+      ${state.audit.entries.map(e => `<p>${new Date(e.timestamp).toLocaleString('zh-TW')} · ${e.action} · ${escapeHtml(e.erpDocNo)}
+        <code title="${e.hash}">${e.hash.slice(0, 16)}…</code> ${escapeHtml(e.details.reason || '')}</p>`).join('') || '尚無新增分錄'}
+      <h3>係數版本與法規參考</h3>
+      ${[...state.refs.factors, ...state.refs.regulations].map(r => `<p>${r.name || r.version} ·
+        ${r.value !== undefined ? `${r.value} ${r.unit}` : r.effectiveFrom} · ${r.reviewStatus}
+        ${r.sourceUrl ? `<a href="${r.sourceUrl}" target="_blank" rel="noreferrer">來源</a>` : ''}</p>`).join('')}
+    </details>
     <details class="card upload-panel" id="erpPanel">
       <summary>批次匯入 ERP 單據 · CSV / Excel</summary>
       <p>請使用 UTF-8 CSV 或單張工作表 XLSX（最多 500 筆、1 MB）。日期欄使用文字 YYYY-MM-DD，數量為公噸，係數為 tCO2e/噸。整批確認後才會寫入。</p>
@@ -478,6 +498,14 @@ function renderLedger() {
               <input class="form-input" id="fEf" type="number" min="0.0001" step="any" value="1.58" required />
             </div>
             <div class="form-group full">
+              <label class="form-label" for="fBatchId">批次（留空沿用單號）</label>
+              <input class="form-input" id="fBatchId" maxlength="100" />
+              <label class="form-label" for="fFacility">廠區</label>
+              <input class="form-input" id="fFacility" maxlength="100" required value="示範廠" />
+              <label class="form-label" for="fFactorSource">係數來源</label>
+              <input class="form-input" id="fFactorSource" maxlength="240" required value="手動輸入，待覆核" />
+              <label class="form-label" for="fFactorVersion">係數版本</label>
+              <input class="form-input" id="fFactorVersion" maxlength="80" required value="manual-v1" />
               <label class="form-label" for="fDocNo">ERP 單號（留空自動編號）</label>
               <input class="form-input" id="fDocNo" maxlength="60" placeholder="英數、底線或連字號，重複單號會擋下" />
             </div>
@@ -509,6 +537,25 @@ function renderLedger() {
   `;
 
   bindImport(container);
+  for (const button of container.querySelectorAll('[data-reverse]')) {
+    button.onclick = async () => {
+      const id = button.dataset.reverse;
+      const reason = prompt(`請輸入 ${id} 的沖銷原因。確認後會新增反向分錄並保留原始資料。`)?.trim();
+      if (!reason) return;
+      button.disabled = true;
+      try {
+        await api(`/api/ledger/entries/${id}/reverse`, {
+          method: 'POST', body: JSON.stringify({ reason, idempotencyKey: crypto.randomUUID() })
+        });
+        await refreshLedgerAndDashboard();
+        renderLedger();
+        showToast(`已沖銷 ${id}`);
+      } catch (error) {
+        button.disabled = false;
+        showToast(error.message);
+      }
+    };
+  }
 
   // Auto-suggest EF when docType or SKU changes
   const fDocType = document.getElementById('fDocType');
@@ -548,7 +595,12 @@ function renderLedger() {
     try {
       const resp = await api('/api/ledger/entries', {
         method: 'POST',
-        body: JSON.stringify({ docType, sku, quantity, unitEmission, counterparty, amountNTD, erpDocNo })
+        body: JSON.stringify({ docType, sku, quantity, unitEmission, counterparty, amountNTD, erpDocNo,
+          batchId: document.getElementById('fBatchId').value.trim() || undefined,
+          facility: document.getElementById('fFacility').value,
+          factorSource: document.getElementById('fFactorSource').value,
+          factorVersion: document.getElementById('fFactorVersion').value,
+          idempotencyKey: crypto.randomUUID() })
       });
       await refreshLedgerAndDashboard();
       renderLedger();
@@ -875,6 +927,8 @@ function renderCopilot() {
             <div class="kpi-card blue" style="padding:9px 11px;">
               <div class="kpi-label" style="font-size:11px;">匹配排放係數</div>
               <div class="kpi-value" style="font-size:17px;">${res.emissionFactor}<span class="kpi-unit">${res.factorUnit}</span></div>
+              <div class="muted">${escapeHtml(res.factorVersion)} · ${escapeHtml(res.reviewStatus || '待覆核')}
+              ${res.factorValidTo ? `（適用至 ${res.factorValidTo}）` : ''}</div>
             </div>
             <div class="kpi-card indigo" style="padding:9px 11px;">
               <div class="kpi-label" style="font-size:11px;">精算溫室氣體排放</div>
@@ -1074,6 +1128,9 @@ function renderMrp() {
   const jsonUrl = `/api/mrp/export-cbam?format=json&carbonWeight=${p.carbonWeight}&etsPrice=${p.etsPrice}&greenPowerPct=${p.greenPowerPct}`;
 
   container.innerHTML = `
+    <details class="card upload-panel"><summary>採購試算係數與適用狀態</summary>
+      ${m.factorSources.map(f => `<p>${f.version} · ${f.value} ${f.unit} · ${f.reviewStatus}</p>`).join('')}
+    </details>
     <div class="card" style="margin-bottom:10px;padding:10px 14px;">
       <div class="card-header" style="margin-bottom:8px;">
         <div>
@@ -1427,7 +1484,8 @@ function switchView(viewId) {
 }
 
 async function refreshLedgerAndDashboard() {
-  const [dash, led] = await Promise.all([api('/api/dashboard'), api('/api/ledger')]);
+  const [dash, led, audit] = await Promise.all([api('/api/dashboard'), api('/api/ledger'), api('/api/audit')]);
+  state.audit = audit;
   state.dashboard = dash;
   state.ledger = led;
   updateTopbarFromState();
@@ -1445,7 +1503,8 @@ async function init() {
     btn.addEventListener('click', () => switchView(btn.dataset.view));
   });
 
-  const [dash, led, bom, samplesRes, copilotRes, mrpRes, twFeeRes] = await Promise.all([
+  const [audit, refs, dash, led, bom, samplesRes, copilotRes, mrpRes, twFeeRes] = await Promise.all([
+    api('/api/audit'), api('/api/reference-data'),
     api('/api/dashboard'),
     api('/api/ledger'),
     api('/api/bom'),
@@ -1466,6 +1525,8 @@ async function init() {
 
   state.dashboard = dash;
   state.ledger = led;
+  state.audit = audit;
+  state.refs = refs;
   state.bom = bom;
   state.copilotSamples = samplesRes.samples;
   state.copilotResult = copilotRes;
