@@ -167,10 +167,14 @@ function liveInventory() {
     if (!key) continue;
     const month = monthlyTrajectory[Number(entry.date.slice(5, 7)) - 1];
     const value = (entry.reversalOf ? -1 : 1) * entry.carbonEntry.tCO2e;
-    month[key] = round2(month[key] + value);
-    month.total = round2(month.total + value);
-    totals[key] = round2(totals[key] + value);
+    month[key] += value;
+    month.total += value;
+    totals[key] += value;
   }
+  for (const month of monthlyTrajectory) {
+    for (const key of [...Object.keys(totals), 'total']) month[key] = round2(month[key]);
+  }
+  for (const key of Object.keys(totals)) totals[key] = round2(totals[key]);
   const liveTotal = round2(totals.scope1 + totals.scope2 + totals.scope3);
   return { monthlyTrajectory, totals, liveTotal };
 }
@@ -453,8 +457,17 @@ function solveGreenMrp({ carbonWeight = 65, etsPrice = 85, greenPowerPct = 40, f
     };
   });
 
+  const factorVersions = {
+    steel: 'DEMO-BF-v1', recycledSteel: 'DEMO-EAF-v1', primaryAluminum: 'DEMO-AL-v1',
+    recycledAluminum: 'DEMO-REC-AL-v1', electricity: 'TW-EF-2024-v1'
+  };
   return {
-    factorSources: EMISSION_FACTORS.filter(f => ['DEMO-BF-BOF-STEEL', 'DEMO-EAF-STEEL', 'DEMO-PRIMARY-ALUMINUM', 'DEMO-RECYCLED-ALUMINUM', 'TW-EF-2024-AVERAGE'].includes(f.id)),
+    modelDisclosure: {
+      type: 'calibrated_demo', title: '展示用校準情境模型',
+      description: '排放量依指定基準校準，僅供情境展示與採購比較。',
+      assumptions: ['鋼材 2,148 噸、鋁材 713 噸', '供應商係數與成本為固定假設', '碳價、綠電比例與匯率為情境參數'],
+      factorVersions, factorSources: EMISSION_FACTORS.filter(f => Object.values(factorVersions).includes(f.version))
+    },
     params: { carbonWeight: cw, etsPrice: ets, greenPowerPct: gp, fxRate: fx, carbonUnitNTD },
     suppliers,
     baseline: {
@@ -483,8 +496,12 @@ function calculateTaiwanCarbonFee({
   leakageFactor = 0.2,
   etsPriceEUR = 85
 } = {}) {
+  if (!['group', 'single'].includes(mode) || typeof highCarbonLeakage !== 'boolean' ||
+      ![emissionsTCO2e, leakageFactor, etsPriceEUR].every(Number.isFinite) ||
+      emissionsTCO2e < 0 || emissionsTCO2e > 1e8 || leakageFactor < 0 || leakageFactor > 1 ||
+      etsPriceEUR < 0 || etsPriceEUR > 100000) throw new RequestError('請確認模式、排放量、折數及碳價');
   const threshold = 25000;
-  const totalE = mode === 'single' ? BASELINE_2026.scope12 : Math.max(6100, Number(emissionsTCO2e) || 32000);
+  const totalE = mode === 'single' ? BASELINE_2026.scope12 : Math.max(6100, emissionsTCO2e);
   const isTaxable = totalE >= threshold;
   const deduction = isTaxable && !highCarbonLeakage ? threshold : 0;
   const chargeableBase = !isTaxable
@@ -743,6 +760,7 @@ function makeEntry(body) {
 }
 
 
+const annual = require('./annual')(ledgerEntries, commitEntries);
 const server = http.createServer(async (req, res) => {
   try {
     const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -751,6 +769,14 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) {
       throw new RequestError('拒絕跨站請求', 403);
+    }
+    if (pathname === '/lab') {
+      res.writeHead(302, { Location: '/lab/' });
+      return res.end();
+    }
+    if (pathname.startsWith('/lab/')) {
+      req.url = pathname.slice(4) + parsedUrl.search;
+      return annual(req, res);
     }
     // Favicon clean 204
     if (pathname === '/favicon.ico') {
@@ -765,7 +791,7 @@ const server = http.createServer(async (req, res) => {
         service: 'CarbonLedger AI-ERP',
         pid: process.pid,
         persistent: dbPath !== ':memory:',
-        version: '2.0.0-competition',
+        version: '3.0.0-merge',
         company: COMPANY.name,
         ledgerBalanced: computeTrialBalance().balanced,
         timestamp: new Date().toISOString()
@@ -928,18 +954,20 @@ const server = http.createServer(async (req, res) => {
       if (drafts.size >= 100) drafts.delete(drafts.keys().next().value);
       const ref = EMISSION_FACTORS.find(f => f.value === draft.emissionFactor && f.unit === draft.factorUnit);
       Object.assign(draft, { analysisId: draftId, factorVersion: ref?.version || 'sample-v1',
-        factorValidFrom: ref?.validFrom, factorValidTo: ref?.validTo, reviewStatus: ref?.reviewStatus });
-      drafts.set(draftId, draft);
+        factorValidFrom: ref?.validFrom, factorValidTo: ref?.validTo, reviewStatus: ref?.reviewStatus,
+        factorReviewStatus: ref?.reviewStatus, factorSourceUrl: ref?.sourceUrl, factorAnnouncedOn: ref?.announcedOn });
+      drafts.set(draftId, { draft, expiresAt: Date.now() + 30 * 60 * 1000 });
       return sendJson(res, 200, { ...draft, draftId });
     }
 
     if (pathname === '/api/copilot/approve' && req.method === 'POST') {
       const { draftId, analysisId } = await parseBody(req);
-      const d = drafts.get(draftId ?? analysisId);
-      if (!d) throw new RequestError('請先重新解析憑證，再核准過帳。', 409);
+      const record = drafts.get(draftId ?? analysisId);
+      const d = record?.draft;
+      if (!d || record.expiresAt < Date.now()) throw new RequestError('請先重新解析憑證，再核准過帳。', 409);
       drafts.delete(draftId ?? analysisId);
       return postEntry(res, {
-        date: '2026-12-28', erpDocNo: d.erpDocNo, docType: d.docType, docTypeLabel: d.docTypeLabel,
+        analysisId: d.analysisId, date: '2026-12-28', erpDocNo: d.erpDocNo, docType: d.docType, docTypeLabel: d.docTypeLabel,
         counterparty: d.vendor, sku: d.sku, scope: d.scope,
         summary: `${d.title} · ${d.activityValue} ${d.activityUnit} × ${d.emissionFactor} ${d.factorUnit}`,
         factorSource: d.factorSource, factorVersion: d.factorVersion,
@@ -967,7 +995,7 @@ const server = http.createServer(async (req, res) => {
       const result = solveGreenMrp(options);
       const reportPayload = {
         purpose: 'Simulation only. Annual full-price PCF scenario, not a CBAM declaration.',
-        params: result.params,
+        params: result.params, modelDisclosure: result.modelDisclosure, declarationReady: false,
         reportingPeriod: '2026 Annual Summary',
         installationOperator: COMPANY.englishName,
         countryOfOrigin: 'TW',
@@ -987,9 +1015,9 @@ const server = http.createServer(async (req, res) => {
         return res.end(JSON.stringify(reportPayload, null, 2));
       }
 
-      const header = 'SKU,Product_Name,CN_Code,EU_Export_Tons,EU_Default_SEE_tCO2e_per_t,Simulated_PCF_tCO2e_per_t,Total_Embedded_tCO2e,Simulated_Full_Price_Cost_NTD';
+      const header = 'Scenario,Declaration_Ready,SKU,Product_Name,CN_Code,EU_Export_Tons,EU_Default_SEE_tCO2e_per_t,Simulated_PCF_tCO2e_per_t,Total_Embedded_tCO2e,Simulated_Full_Price_Cost_NTD';
       const rows = result.skuPreview.map(
-        (p) => `${p.sku},"${p.name}","${p.cnCode}",${p.euAnnualTons},${p.defaultPcf},${p.optimizedPcf},${p.annualEmissions},${p.cbamNTD}`
+        (p) => `calibrated_demo,false,${p.sku},"${p.name}","${p.cnCode}",${p.euAnnualTons},${p.defaultPcf},${p.optimizedPcf},${p.annualEmissions},${p.cbamNTD}`
       );
       const csv = '\uFEFF' + [header, ...rows].join('\r\n');
       res.writeHead(200, {

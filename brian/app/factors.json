@@ -1,0 +1,6 @@
+[
+ {"id":"MT-01","label":"STEEL","keywords":"STEEL steel rod 鋼材 盤元 不鏽鋼 鋼材質證明","type":"PO","sku":["M12","S45C"],"unit":"t","factor":1.2,"scope":3},
+ {"id":"MT-02","label":"ALUMINUM","keywords":"ALUMINUM aluminium billet 鋁錠 鋁材 鋁合金","type":"PO","sku":["AL6061"],"unit":"t","factor":4.82,"scope":3},
+ {"id":"EL-01","label":"POWER","keywords":"POWER electricity 電力 電費 用電 電度 台電","type":"WO","sku":["M12","S45C","AL6061"],"unit":"kWh","factor":0.474,"scope":2},
+ {"id":"FU-01","label":"DIESEL","keywords":"DIESEL fuel 柴油 油單","type":"FO","sku":["M12","S45C","AL6061"],"unit":"L","factor":2.606,"scope":1}
+]

@@ -34,7 +34,7 @@ python validation/verify_math_and_compliance.py --full --submission-dir submissi
   - `碳鏈智造隊_CarbonLedger_AI-ERP.pdf`（同版 Word 匯出，封面待填）
   - `決賽簡報_CarbonLedger_AI-ERP.pptx`（15 頁 16:9 寬螢幕簡報＋完整講者備忘稿）
   - `決賽演示腳本與評審QA防禦手冊.md`（10 分鐘分秒腳本＋12 題評審 QA 防禦）
-- `app/`：CarbonLedger AI-ERP 全端系統原型（14 支 REST API）
+- `app/`：CarbonLedger AI-ERP 全端系統原型、共用 SQLite 帳本及稽核 API
 - `assets/`：6 張 300 DPI 系統架構與量化分析圖（`diagrams/`）＋ 6 張 2x 實機截圖（`screenshots/`）
 - `charts/`：圖表與架構圖產製腳本
 - `report/`：Word/PDF 與 PPTX 自動化編排建置腳本及章節內容模組
@@ -52,6 +52,23 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\app\start.ps1
 啟動後於瀏覽器開啟：`http://localhost:3721`
 
 
+### 整合版年度採購、AI 與動態毛利
+
+請使用根目錄的 `app/server.js` 啟動。主站左側選單可進入 [年度工作台](http://127.0.0.1:3721/lab/)，兩個介面共用服務、單號、過帳交易和沖銷紀錄。勿另開 `brian/app/server.js`，該入口只供原版獨立驗證，會寫入另一個帳本。
+
+新電腦如需年度工作台的 RapidOCR、Qwen 與預算限制 MILP，請先在 Windows x64、Python 3.12 環境執行一次下列指令。安裝會下載套件與約 491 MB 的模型，校驗後留在本機。一般帳本、年度批次、毛利與列舉試算不需下載模型。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\brian\setup.ps1
+```
+
+1. 在年度工作台選「AI 憑證」，以鋼材範例辨識圖片。檢查係數和檢索結果，填寫覆核人代號後過帳。也可用「碳帳與毛利」手動輸入，或匯入 [年度 CSV 範例](brian/validation/example.csv)。整批上限 50 筆，請避免重複匯入同一批活動。
+2. 年度批次按示範日期 2026-12-28 入帳，財務值依模擬單價估算。PO 使用公噸，WO 使用 kWh，FO 使用公升，SO 僅移轉碳。主站按月份將新增排放加到組織基線。年度工作台按 SKU 將同類型第一筆全年資料取代範例層，後續同類型再累加。主站單筆與一般 ERP 匯入不會取代全年資料。兩種口徑的總量不可相加。
+3. 點「回共用帳本與沖銷」，找到原分錄並輸入沖銷原因。原分錄留在主帳本，年度試算會排除已沖銷批次。工作台情境 JSON 可能包含辨識文字與覆核人代號，請勿對外公開。
+4. 「年度採購」可輸入預算，透過 SciPy HiGHS 求解 MILP，再以獨立列舉驗算。綠電上限 40% 時共 2,592 組。主站綠色 MRP 保留報告使用的 273 組校準情境，兩者假設不同。
+
+原版年度工作台的文件和驗證資料保留於 `brian/`，其 README 路徑以該目錄為準。兩版提案分別位於 `deliverables/` 和 `brian/deliverables/`，均未依本次整合重新編排。舊版獨立 JSON、ledger.db 及個人資料不會匯入。
+
 ## 驗證與展示
 
 使用 Node.js 22.13 以上，建議 24。服務只監聽本機。帳本預設寫入 `app/runtime/carbonledger-v2.sqlite`，重啟後保留。此版本僅供單機單程序使用，沒有身分驗證，請使用去識別化資料。舊資料庫不會自動匯入。可用 `CARBON_DB` 指定新檔案路徑。預演時在獨立 PowerShell 視窗設定 `$env:CARBON_DB = ":memory:"` 再啟動，重啟即回到 7 筆初始分錄。
@@ -68,12 +85,15 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\app\start.ps1
 
 ```powershell
 node --test app/server.test.js
+node brian/validation/check.js
+# 選用，需 Node Playwright、Edge、上述本機模型與運算套件，使用記憶體帳本。
+node validation/merge-smoke.js
 # 選用，需安裝 Python Playwright 與 Chrome 或 Edge。會在 3722 埠另開測試伺服器並更新六張截圖。
 python app/capture_screenshots.py
 ```
 
 - **帳本**　以預設 PO 新增 25 × 1.58，總排放由 20,950 變成 20,989.5 tCO2e。指定 ERP 單號再重送，筆數不變。SO 只結轉，不計入新增排放。單廠碳費使用固定基線。
-- **憑證**　範例為預設分析，貼上文字以單位規則試算。自訂噸數假設為鋼材、公升為柴油、電力固定用 0.474，金額依示範單價估算。`POST /api/copilot/analyze` 會回傳 `draftId`，核准時只需送 `{"draftId":"…"}` 至 `POST /api/copilot/approve`。只保留最近 100 份待核准草稿。相同範例單號或正規化後相同的自訂文字會擋下重複過帳。
+- **憑證**　範例為預設分析，貼上文字以單位規則試算。自訂噸數假設為鋼材、公升為柴油、電力固定用 0.474，金額依示範單價估算。`POST /api/copilot/analyze` 會回傳 `draftId`，核准時只需送 `{"draftId":"…"}` 至 `POST /api/copilot/approve`。只保留最近 100 份待核准草稿，30 分鐘後失效。相同範例單號或正規化後相同的自訂文字會擋下重複過帳。
 - **採購**　固定碳價後比較 273 個滑桿組合。€85/t 時，報告基準為權重 65% 與綠電 40%，成本最低的候選為 70% 與 40%。輸出為年度全額碳價情境，產品明細依基準減量比例分攤，不能用作正式申報。
 
 後續需驗證ERP 即時介接、帳號與權限、OCR 準確率與係數版本檢索、供應商交期和產能限制，以及企業實際工時與成本。決賽簡報仍需依最新版演示重錄畫面並核對講稿。

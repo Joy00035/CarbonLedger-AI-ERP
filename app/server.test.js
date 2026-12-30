@@ -11,7 +11,7 @@ before(async () => {
 after(() => server.close());
 
 async function request(path, data, status = 200) {
-  const response = await fetch(base + path, data === undefined ? {} : {
+  const response = await fetch(path.startsWith('/lab/') ? new URL(path, base) : base + path, data === undefined ? {} : {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data)
   });
   const result = await response.json();
@@ -172,6 +172,69 @@ test('audit, reference versions and idempotent reversals cover both ledgers', as
   assert.equal(audit.entries[0].action, 'REVERSE');
   assert.equal(audit.entries[0].previousHash, audit.entries[1].hash);
   assert.ok((await request('/reference-data')).regulations.length);
+});
+
+test('annual lots share approvals, deduplication, reversal and audit with the main ledger', async () => {
+  const before = await request('/dashboard');
+  const initial = await request('/lab/state');
+  const lot = { raw: 'PO-ANNUAL M12 PO 1450 t 1.2', confirm: true, reviewer: 'QA', id: 'PO-ANNUAL' };
+  await request('/lab/approve', lot);
+  await request('/ledger/entries', { ...transaction, erpDocNo: 'po-annual' }, 409);
+  const next = await request('/lab/state');
+  assert.equal(next.bom[0].pcf.toFixed(2), '1.76');
+  assert.equal(next.entries[0].financialEntry.amountNTD, 34200 * 1450);
+  const e = (await request('/ledger')).entries[0];
+  assert.equal(e.erpDocNo, lot.id);
+  assert.equal(e.traceability.sku, 'SKU-BOLT-M12');
+  assert.equal((await request('/dashboard')).kpis.scope3, before.kpis.scope3 + 1740);
+  await request(`/ledger/entries/${e.id}/reverse`, { reason: '年度批次退回' }, 201);
+  const reversed = await request('/lab/state');
+  assert.deepEqual(reversed.bom, initial.bom);
+  assert.deepEqual(reversed.entries, initial.entries);
+  assert.deepEqual((await request('/dashboard')).kpis, before.kpis);
+  await request('/lab/approve', lot, 409);
+  assert.equal((await request('/audit?limit=1')).entries[0].details.originalId, e.id);
+});
+
+test('annual batch rolls back on a shared duplicate, preserves physical units and excludes SO from inventory', async () => {
+  const csv = 'id,sku,type,qty,unit,factor\nFO-A,S45C,FO,500,L,2.606\nWO-A,AL6061,WO,10000,kWh,0.474\nSO-A,M12,SO,5,t,1.5';
+  const prior = await request('/dashboard');
+  const batch = { csv, confirm: true, reviewer: 'QA' };
+  await request('/lab/batch', { ...batch, csv: csv.replace('SO-A', 'PO-TEST') }, 409);
+  assert.equal((await request('/ledger')).trialBalance.entryCount, prior.trialBalance.entryCount);
+  assert.equal((await request('/lab/batch', batch)).count, 3);
+  const { kpis } = await request('/dashboard');
+  assert.equal(kpis.scope1, prior.kpis.scope1 + 1.30);
+  assert.equal(kpis.scope2, prior.kpis.scope2 + 4.74);
+  assert.equal(kpis.scope3, prior.kpis.scope3);
+  const state = await request('/lab/export');
+  assert.equal(state.plan.feasible.length, 2592);
+  assert.equal(state.bom[2].layers[2], 1.303 / 534);
+});
+
+test('model exports include the factor versions and reject invalid fee settings', async () => {
+  const result = await request('/mrp/export-cbam?format=json');
+  assert.equal(result.modelDisclosure.factorSources.length, 5);
+  assert.equal(result.declarationReady, false);
+  await request('/taiwan-fee/calculate', { leakageFactor: 5 }, 400);
+  await request('/taiwan-fee/calculate', { highCarbonLeakage: 'false' }, 400);
+});
+
+test('existing SQLite entries get a baseline and later changes fail audit verification', () => {
+  const { DatabaseSync } = require('node:sqlite');
+  const { openAudit } = require('./audit');
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec('CREATE TABLE posted_entries(seq INTEGER PRIMARY KEY, doc_no TEXT, payload TEXT)');
+    db.prepare('INSERT INTO posted_entries VALUES (1208, ?, ?)').run('OLD', JSON.stringify({
+      id: 'CL-2026-1208', erpDocNo: 'OLD', postedAt: new Date().toISOString()
+    }));
+    assert.equal(openAudit(db).history(10).entries[0].action, 'BASELINE');
+    db.exec("UPDATE posted_entries SET payload = payload || ' '");
+    assert.throws(() => openAudit(db), /稽核失敗/);
+  } finally {
+    db.close();
+  }
 });
 
 test('a fresh server instance restores confirmed entries and rejects replays', async t => {

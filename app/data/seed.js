@@ -313,6 +313,8 @@ const CARBON_ACCOUNTS = [
 ];
 
 const FINANCIAL_ACCOUNTS = [
+  { code: '1121', name: '應收帳款', type: '資產', normalSide: 'Dr' },
+  { code: '4111', name: '銷貨收入', type: '收入', normalSide: 'Cr' },
   { code: '1141', name: '原物料存貨', type: '資產', normalSide: 'Dr' },
   { code: '1142', name: '在製品存貨', type: '資產', normalSide: 'Dr' },
   { code: '1143', name: '製成品存貨', type: '資產', normalSide: 'Dr' },

@@ -352,7 +352,7 @@ function renderLedger() {
             </div>
           </td>
           <td class="text-right num">
-            <strong style="font-size:13px;color:#047857;">${Number(e.carbonEntry.tCO2e).toFixed(2)}</strong>
+            <strong style="font-size:13px;color:#047857;">${e.carbonEntry.tCO2e < 0.01 ? e.carbonEntry.tCO2e : Number(e.carbonEntry.tCO2e).toFixed(2)}</strong>
             <div class="muted" style="font-size:10.5px;">tCO2e</div>
           </td>
           <td class="text-center">
@@ -442,7 +442,7 @@ function renderLedger() {
         <div class="card-header">
           <div>
             <h2 class="card-title">交易級雙式碳帳本分錄明細 (ERP ↔ Carbon Ledger Sync)</h2>
-            <div class="card-sub">PO 採購收料、WO 工單領料耗電、SO 銷貨出貨自動產生對應借貸碳分錄</div>
+            <div class="card-sub">PO 收料、WO 工單、FO 燃料、SO 出貨 · <a href="/lab/">開啟年度批次與動態毛利</a></div>
           </div>
           <span class="badge emerald">即時同步中</span>
         </div>
@@ -1124,12 +1124,13 @@ function renderMrp() {
     )
     .join('');
 
-  const csvUrl = `/api/mrp/export-cbam?format=csv&carbonWeight=${p.carbonWeight}&etsPrice=${p.etsPrice}&greenPowerPct=${p.greenPowerPct}`;
-  const jsonUrl = `/api/mrp/export-cbam?format=json&carbonWeight=${p.carbonWeight}&etsPrice=${p.etsPrice}&greenPowerPct=${p.greenPowerPct}`;
+  const csvUrl = `/api/mrp/export-cbam?format=csv&carbonWeight=${p.carbonWeight}&etsPrice=${p.etsPrice}&greenPowerPct=${p.greenPowerPct}&fxRate=${p.fxRate}`;
+  const jsonUrl = `/api/mrp/export-cbam?format=json&carbonWeight=${p.carbonWeight}&etsPrice=${p.etsPrice}&greenPowerPct=${p.greenPowerPct}&fxRate=${p.fxRate}`;
 
   container.innerHTML = `
     <details class="card upload-panel"><summary>採購試算係數與適用狀態</summary>
-      ${m.factorSources.map(f => `<p>${f.version} · ${f.value} ${f.unit} · ${f.reviewStatus}</p>`).join('')}
+      <p>${m.modelDisclosure.description} ${m.modelDisclosure.assumptions.join('、')}</p>
+      ${m.modelDisclosure.factorSources.map(f => `<p>${f.version} · ${f.value} ${f.unit} · ${f.reviewStatus}</p>`).join('')}
     </details>
     <div class="card" style="margin-bottom:10px;padding:10px 14px;">
       <div class="card-header" style="margin-bottom:8px;">
@@ -1463,7 +1464,7 @@ function renderTaiwanFee() {
 // =========================================================================
 function switchView(viewId) {
   state.activeView = viewId;
-  document.querySelectorAll('.nav-item').forEach((b) => {
+  document.querySelectorAll('.nav-item[data-view]').forEach((b) => {
     b.classList.toggle('active', b.dataset.view === viewId);
   });
   document.querySelectorAll('.view').forEach((v) => {
@@ -1499,7 +1500,7 @@ async function refreshTaiwanFee() {
 }
 
 async function init() {
-  document.querySelectorAll('.nav-item').forEach((btn) => {
+  document.querySelectorAll('.nav-item[data-view]').forEach((btn) => {
     btn.addEventListener('click', () => switchView(btn.dataset.view));
   });
 
@@ -1534,8 +1535,12 @@ async function init() {
   state.twFeeResult = twFeeRes;
 
   updateTopbarFromState();
-  renderDashboard();
+  switchView(location.hash === '#ledger' ? 'ledger' : 'dashboard');
 }
+
+window.addEventListener('pageshow', event => {
+  if (event.persisted) location.reload();
+});
 
 init().catch((err) => {
   console.error('Initialization error:', err);

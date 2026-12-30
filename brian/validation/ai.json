@@ -1,0 +1,267 @@
+[
+  {
+    "trace": [
+      [
+        "辨識與分類",
+        "STEEL"
+      ],
+      [
+        "檢索與引用",
+        "MT-01 STEEL 1.2 per t"
+      ],
+      [
+        "品質稽核",
+        "模擬係數 v1，DQR 2.15，須人工核對來源"
+      ],
+      [
+        "分錄建議",
+        "TX-123 M12 PO 1450 t 1.2"
+      ]
+    ],
+    "version": "simulation-v1",
+    "confidence": 0.9548,
+    "text": "DOC:TX-123\nSKU: M12\nITEM:STEEL\nQTY:1450 t",
+    "item": "STEEL",
+    "id": "TX-123",
+    "sku": "M12",
+    "qty": "1450",
+    "unit": "t",
+    "category": "STEEL",
+    "hits": [
+      {
+        "id": "MT-01",
+        "label": "STEEL",
+        "keywords": "STEEL steel rod 鋼材 盤元 不鏽鋼 鋼材質證明",
+        "type": "PO",
+        "sku": [
+          "M12",
+          "S45C"
+        ],
+        "unit": "t",
+        "factor": 1.2,
+        "scope": 3,
+        "similarity": 0.5486
+      },
+      {
+        "id": "FU-01",
+        "label": "DIESEL",
+        "keywords": "DIESEL fuel 柴油 油單",
+        "type": "FO",
+        "sku": [
+          "M12",
+          "S45C",
+          "AL6061"
+        ],
+        "unit": "L",
+        "factor": 2.606,
+        "scope": 1,
+        "similarity": 0.178
+      }
+    ],
+    "citation": "MT-01 STEEL 1.2 per t",
+    "note": "[MT-01] STEEL · 1.2 tCO₂e/t · Scope 3。請核對重量與材質。",
+    "dqr": 2.15,
+    "raw": "TX-123 M12 PO 1450 t 1.2"
+  },
+  {
+    "trace": [
+      [
+        "辨識與分類",
+        "POWER"
+      ],
+      [
+        "檢索與引用",
+        "EL-01 POWER 0.474 per kWh"
+      ],
+      [
+        "品質稽核",
+        "模擬係數 v1，DQR 2.15，須人工核對來源"
+      ],
+      [
+        "分錄建議",
+        "TX-234 M12 WO 800000 kWh 0.474"
+      ]
+    ],
+    "version": "simulation-v1",
+    "confidence": 0.9568,
+    "text": "DOC:TX-234\nSKU: M12\nITEM:POWER\nQTY: 800000kWh",
+    "item": "POWER",
+    "id": "TX-234",
+    "sku": "M12",
+    "qty": "800000",
+    "unit": "kWh",
+    "category": "POWER",
+    "hits": [
+      {
+        "id": "EL-01",
+        "label": "POWER",
+        "keywords": "POWER electricity 電力 電費 用電 電度 台電",
+        "type": "WO",
+        "sku": [
+          "M12",
+          "S45C",
+          "AL6061"
+        ],
+        "unit": "kWh",
+        "factor": 0.474,
+        "scope": 2,
+        "similarity": 0.3262
+      },
+      {
+        "id": "MT-01",
+        "label": "STEEL",
+        "keywords": "STEEL steel rod 鋼材 盤元 不鏽鋼 鋼材質證明",
+        "type": "PO",
+        "sku": [
+          "M12",
+          "S45C"
+        ],
+        "unit": "t",
+        "factor": 1.2,
+        "scope": 3,
+        "similarity": 0.0665
+      }
+    ],
+    "citation": "EL-01 POWER 0.474 per kWh",
+    "dqr": 2.15,
+    "raw": "TX-234 M12 WO 800000 kWh 0.474"
+  },
+  {
+    "trace": [
+      [
+        "辨識與分類",
+        "DIESEL"
+      ],
+      [
+        "檢索與引用",
+        "FU-01 DIESEL 2.606 per L"
+      ],
+      [
+        "品質稽核",
+        "模擬係數 v1，DQR 2.15，須人工核對來源"
+      ],
+      [
+        "分錄建議",
+        "TX-345 S45C FO 500 L 2.606"
+      ]
+    ],
+    "version": "simulation-v1",
+    "confidence": 0.987,
+    "text": "DOC:TX-345\nSKU:S45C\nITEM:DIESEL\nQTY:500L",
+    "item": "DIESEL",
+    "id": "TX-345",
+    "sku": "S45C",
+    "qty": "500",
+    "unit": "L",
+    "category": "DIESEL",
+    "hits": [
+      {
+        "id": "FU-01",
+        "label": "DIESEL",
+        "keywords": "DIESEL fuel 柴油 油單",
+        "type": "FO",
+        "sku": [
+          "M12",
+          "S45C",
+          "AL6061"
+        ],
+        "unit": "L",
+        "factor": 2.606,
+        "scope": 1,
+        "similarity": 0.5466
+      },
+      {
+        "id": "MT-01",
+        "label": "STEEL",
+        "keywords": "STEEL steel rod 鋼材 盤元 不鏽鋼 鋼材質證明",
+        "type": "PO",
+        "sku": [
+          "M12",
+          "S45C"
+        ],
+        "unit": "t",
+        "factor": 1.2,
+        "scope": 3,
+        "similarity": 0.1478
+      }
+    ],
+    "citation": "FU-01 DIESEL 2.606 per L",
+    "dqr": 2.15,
+    "raw": "TX-345 S45C FO 500 L 2.606"
+  },
+  {
+    "trace": [
+      [
+        "辨識與分類",
+        "ALUMINUM"
+      ],
+      [
+        "檢索與引用",
+        "MT-02 ALUMINUM 4.82 per t"
+      ],
+      [
+        "品質稽核",
+        "模擬係數 v1，DQR 2.15，須人工核對來源"
+      ],
+      [
+        "分錄建議",
+        "TX-456 AL6061 PO 620 t 4.82"
+      ]
+    ],
+    "version": "simulation-v1",
+    "confidence": 0.9858,
+    "text": "DOC:TX-456\nSKU:AL6061\nITEM:ALUMINUM\nQTY: 620 t",
+    "item": "ALUMINUM",
+    "id": "TX-456",
+    "sku": "AL6061",
+    "qty": "620",
+    "unit": "t",
+    "category": "ALUMINUM",
+    "hits": [
+      {
+        "id": "MT-02",
+        "label": "ALUMINUM",
+        "keywords": "ALUMINUM aluminium billet 鋁錠 鋁材 鋁合金",
+        "type": "PO",
+        "sku": [
+          "AL6061"
+        ],
+        "unit": "t",
+        "factor": 4.82,
+        "scope": 3,
+        "similarity": 0.7281
+      },
+      {
+        "id": "FU-01",
+        "label": "DIESEL",
+        "keywords": "DIESEL fuel 柴油 油單",
+        "type": "FO",
+        "sku": [
+          "M12",
+          "S45C",
+          "AL6061"
+        ],
+        "unit": "L",
+        "factor": 2.606,
+        "scope": 1,
+        "similarity": 0.0652
+      }
+    ],
+    "citation": "MT-02 ALUMINUM 4.82 per t",
+    "note": "[MT-02] ALUMINUM · 4.82 tCO₂e/t · Scope 3。請核對重量與材質。",
+    "dqr": 2.15,
+    "raw": "TX-456 AL6061 PO 620 t 4.82"
+  },
+  {
+    "trace": [
+      [
+        "辨識與分類",
+        "數量或單位不明"
+      ]
+    ],
+    "version": "simulation-v1",
+    "confidence": 0.9787,
+    "text": "DOC:TX-567\nSKU:M12\nITEM:STEEL\nQTY: UNKNOWN",
+    "blocked": "數量或單位不明"
+  }
+]

@@ -1,0 +1,25 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CarbonLedger AI-ERP｜碳鏈智造隊</title><link rel="stylesheet" href="style.css">
+<header>◩　CarbonLedger <small>AI-ERP　 /　碳鏈智造隊</small><span>模擬資料　·　供內部決策，非申報文件</span></header>
+<main><div hidden id="shared"><a href="/#ledger">← 回共用帳本與沖銷</a>　此頁僅列未沖銷的年度批次。核准後同步寫入主帳本，單價為模擬估值。</div><nav><button id="home">戰情室</button><button id="book">碳帳與毛利</button><button id="ai">AI 憑證</button><button id="buy">年度採購</button><button id="tax">碳費沙盒</button><a id="download">匯出情境 JSON ↓</a></nav>
+<label>內部碳價 NT$ / tCO₂e　<input id="price" type="number" min="0" max="10000" value="2975"></label>
+<label>綠電上限 <b id="pct"></b>　<input id="cap" type="range" min="0" max="60" step="5" value="40"></label>
+<p id="msg" role="status"></p>
+<div id="ledger"><h1>單據覆核與產品毛利</h1><section>輸入單號、產品代碼、交易類別、數量、單位及係數。PO 用 tCO₂e/t，WO 用 kgCO₂e/kWh。<p>
+<input id="raw" value="PO-001 M12 PO 1450 t 1.2"><button id="preview">檢查單據</button> <input id="reviewer" placeholder="覆核人代號"><button id="approve" disabled>確認過帳</button></p><strong id="detail"></strong>
+<small>柴油 FO 取代加工層，用 L 與 kg/L，出貨 SO 用 t 與 tCO₂e/t（SO-101 M12 SO 10 t 1.76）。工單範例　WO-001 M12 WO 800000 kWh 0.474　｜　每層首筆取代全年範例，後續累加。請只使用模擬單據。</small><details><summary>匯入 ERP 明細 CSV（最多 50 筆）</summary>欄位 id,sku,type,qty,unit,factor　<input type="file" id="file" accept=".csv"><button id="batch">預覽並覆核</button></details></section>
+<details><summary>建立銷貨單，帶入目前足跡</summary>單號 <input id="saleid" value="SO-101"> 品項 <select id="saleproduct"><option>M12</option><option>AL6061</option><option>S45C</option></select> 數量（噸）<input type="number" id="saleqty" value="10"><button id="sale">帶入並預覽</button></details><h2>四項單位排放與毛利　<small>tCO₂e / t　·　售價及製造成本固定</small></h2><section id="products"></section><h2>覆核紀錄　<small>本機 SQLite 保存</small></h2><section id="journal"></section><h2>財務對照　<small>模擬單價估值</small></h2><section id="money"></section></div>
+<div id="sourcing" hidden><h1>年度採購的成本與排放</h1><p>獨立採購籃　／　鋼 2,148 t　·　鋁 713 t　·　電力 217.5 萬度。此處不讀取單據，也不計入產品毛利。</p>
+<section>新增支出預算（元） <input id="budget" type="number" value="3000000"><button id="milp">求解預算限制 MILP</button><pre id="solution"></pre></section><h2>無預算限制的比較基準</h2><div id="cards"></div><section><h2>可行方案的非支配前緣　<small>橫軸為新增支出（萬元），縱軸為年度排放（tCO₂e）</small></h2><div id="plot"></div><div id="result"></div></section></div><div id="overview" hidden><h1>營運戰情室</h1><div id="kpis" class="tiles"></div><section><h2>2026 全廠模擬排放　<small>獨立月資料，單位 tCO₂e　｜　橘色為超出目標</small></h2><div id="months"></div></section><h2>出貨與產品足跡　<small>SO 採用單據所列係數，不重複計入生產排放</small></h2><section id="sales"></section><h2>試算平衡與來源</h2><section id="accounts"></section></div>
+<div id="lab" hidden><h1>憑證辨識與係數覆核</h1>
+<div class="split"><section><h2>01　選取模擬憑證</h2><select id="sample"><option value="123">鋼材收料</option><option value="234">電力工單</option><option value="345">柴油耗用</option><option value="456">鋁材收料</option><option value="567">異常單據</option></select>
+<input type="file" id="upload" accept="image/png,image/jpeg"><img id="scan" src="TX-123.png" alt="憑證預覽">
+<button id="read">辨識圖片</button><details><summary>改用四欄文字</summary><textarea id="typed" rows="4">DOC: TX-890
+SKU: M12
+ITEM: STEEL
+QTY: 1450 t</textarea><button id="readText">分析文字</button></details>
+<small>本機處理　·　PNG / JPEG 上限 3 MB、600 萬畫素。請逐欄核對，資料庫僅含四筆模擬係數。</small></section>
+<section><h2>02　代理人工作紀錄</h2><pre id="trace">等待送入憑證。</pre><div id="sign" hidden><input placeholder="覆核人代號" id="who"><button id="postAI">核對無誤，過帳</button></div></section></div></div>
+<div id="fees" hidden><h1>台灣碳費與出口情境</h1><section><h2>單廠或集團假設</h2>年排放 tCO₂e <input id="tons" type="number" min="0" value="32000"><button id="single">帶入單廠 6,100</button><button id="group">集團 32,000</button><p>洩漏調整係數 <select id="leak"><option value="0">一般情境</option><option>0.2</option><option>0.4</option><option>0.6</option></select></p><div id="tiers"></div>
+<small>以 25,000 噸為情境門檻。一般情境扣除門檻，調整情境以全量乘係數。各方案獨立假設，未判定適用資格。</small></section>
+<h2>出口碳價敏感度</h2><section>每噸歐元 <input id="eur" type="number" value="85" min="0"> 匯率 <input id="fx" type="number" value="35" min="0"><button id="csv">匯出產品 CSV</button><div id="exposure"></div><small>以產品足跡乘碳價換算，未適用法定邊界、扣抵或配額，不能當作 CBAM 應繳金額。</small></section></div>
+</main><script src="ui.js"></script><script src="extra.js"></script></html>
