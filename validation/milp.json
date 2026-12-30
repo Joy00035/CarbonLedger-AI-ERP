@@ -1,0 +1,170 @@
+[
+  {
+    "price": 0,
+    "cap": 0,
+    "expected": {
+      "s": 15,
+      "a": 10,
+      "g": 0,
+      "cost": 0,
+      "emissions": 7901.138,
+      "score": 0
+    },
+    "milp": {
+      "s": 15,
+      "a": 10,
+      "g": 0,
+      "cost": 0,
+      "emissions": 7901.138,
+      "score": 0.0,
+      "gap": 0.0,
+      "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "nodes": 0,
+      "budget": 0
+    }
+  },
+  {
+    "price": 2975,
+    "cap": 40,
+    "expected": {
+      "s": 90,
+      "a": 90,
+      "g": 0,
+      "cost": 2989980,
+      "emissions": 4103.038,
+      "score": 15196518.049999999
+    },
+    "milp": {
+      "s": 90,
+      "a": 90,
+      "g": 0,
+      "cost": 2989980,
+      "emissions": 4103.038,
+      "score": 15196518.05,
+      "gap": 0.0,
+      "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "nodes": 1,
+      "budget": 3000000
+    }
+  },
+  {
+    "price": 2975,
+    "cap": 40,
+    "expected": {
+      "s": 90,
+      "a": 95,
+      "g": 40,
+      "cost": 4086735,
+      "emissions": 3580.143,
+      "score": 14737660.425
+    },
+    "milp": {
+      "s": 90,
+      "a": 95,
+      "g": 40,
+      "cost": 4086735,
+      "emissions": 3580.143,
+      "score": 14737660.425,
+      "gap": 0.0,
+      "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "nodes": 1,
+      "budget": 10000000
+    }
+  },
+  {
+    "price": 500,
+    "cap": 60,
+    "expected": {
+      "s": 15,
+      "a": 10,
+      "g": 0,
+      "cost": 0,
+      "emissions": 7901.138,
+      "score": 3950569
+    },
+    "milp": {
+      "s": 15,
+      "a": 10,
+      "g": 0,
+      "cost": 0,
+      "emissions": 7901.138,
+      "score": 3950569.0,
+      "gap": 0.0,
+      "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "nodes": 1,
+      "budget": 1000000
+    }
+  },
+  {
+    "price": 1000,
+    "cap": 20,
+    "expected": {
+      "s": 55,
+      "a": 10,
+      "g": 0,
+      "cost": 773280,
+      "emissions": 6818.546,
+      "score": 7591826
+    },
+    "milp": {
+      "s": 55,
+      "a": 10,
+      "g": 0,
+      "cost": 773280,
+      "emissions": 6818.546,
+      "score": 7591826.0,
+      "gap": 0.0,
+      "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "nodes": 1,
+      "budget": 800000
+    }
+  },
+  {
+    "price": 6000,
+    "cap": 55,
+    "expected": {
+      "s": 90,
+      "a": 35,
+      "g": 0,
+      "cost": 1931175,
+      "emissions": 5318.703,
+      "score": 33843393
+    },
+    "milp": {
+      "s": 90,
+      "a": 35,
+      "g": 0,
+      "cost": 1931175,
+      "emissions": 5318.703,
+      "score": 33843393.0,
+      "gap": 0.0,
+      "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "nodes": 1,
+      "budget": 2000000
+    }
+  },
+  {
+    "price": 2975,
+    "cap": 40,
+    "expected": {
+      "s": 90,
+      "a": 90,
+      "g": 0,
+      "cost": 2989980,
+      "emissions": 4103.038,
+      "score": 15196518.049999999
+    },
+    "milp": {
+      "s": 90,
+      "a": 90,
+      "g": 0,
+      "cost": 2989980,
+      "emissions": 4103.038,
+      "score": 15196518.05,
+      "gap": 0.0,
+      "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "nodes": 1,
+      "budget": 3025905
+    }
+  }
+]

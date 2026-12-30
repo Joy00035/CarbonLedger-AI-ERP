@@ -7,13 +7,13 @@ const products=[
 function check(ok,msg){if(!ok)throw Error(msg)}
 function parse(raw){
  check(typeof raw==='string'&&raw.length<500,'請輸入單筆文字')
- const m=/^([A-Za-z0-9-]{2,32}) +(M12|AL6061|S45C) +(PO|WO) +([0-9]+(?:\.\d{1,3})?) +(t|kWh) +([0-9]+(?:\.\d{1,5})?)$/.exec(raw.trim())
+ const m=/^([A-Za-z0-9-]{2,32}) +(M12|AL6061|S45C) +(PO|WO|FO|SO) +([0-9]+(?:\.\d{1,3})?) +(t|kWh|L) +([0-9]+(?:\.\d{1,5})?)$/.exec(raw.trim())
  check(m,'格式不符或資料不完整，停止過帳')
- const [,id,sku,type,q,unit,f]=m, qty=Number(q),factor=Number(f), po=type==='PO'
- check(unit===(po?'t':'kWh')&&qty>0&&qty<=(po?10000:1e7)&&factor>0&&factor<=(po?20:2),'單位不符或超出示範範圍')
- const carbon=qty*factor/(po?1:1000)
+ const [,id,sku,type,q,unit,f]=m, qty=Number(q),factor=Number(f), mass=['PO','SO'].includes(type)
+ check(unit===(mass?'t':type==='FO'?'L':'kWh')&&qty>0&&qty<=(mass?10000:1e7)&&factor>0&&factor<=(type==='WO'?2:20),'單位不符或超出示範範圍')
+ const carbon=qty*factor/(mass?1:1000)
  return {id:id.toUpperCase(),sku,type,qty,unit,factor,carbon,raw,
- debit:po?'原料碳資產':'在製碳資產',credit:po?'供應鏈碳來源':'電力碳來源'}
+ debit:{PO:'原料碳資產',SO:'銷貨碳成本',FO:'在製碳資產',WO:'在製碳資產'}[type],credit:{PO:'供應鏈碳來源',SO:'成品碳資產',FO:'燃料碳來源',WO:'電力碳來源'}[type]}
 }
 function verify(entries){
  const ids=new Set()
@@ -28,7 +28,7 @@ function bom(entries,carbonPrice){
  verify(entries)
  return products.map(p=>{
  const layers=p.layers.slice()
- for(const [i,type] of ['PO','WO'].entries()){
+ for(const [i,type] of ['PO','WO','FO'].entries()){
  const rows=entries.filter(e=>e.sku===p.id&&e.type===type)
  // Imported batches replace the synthetic annual layer, never append to it.
  if(rows.length)layers[i]=rows.reduce((a,e)=>a+e.carbon,0)/p.tons

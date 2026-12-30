@@ -23,3 +23,5 @@ desktop.ini
 
 app/*.db*
 .temp/
+
+.models/

@@ -1,0 +1,110 @@
+[
+  {
+    "month": "1月",
+    "scope1": 122,
+    "scope2": 405,
+    "scope3": 1295,
+    "total": 1822,
+    "target": 1780,
+    "optimized": 1510
+  },
+  {
+    "month": "2月",
+    "scope1": 108,
+    "scope2": 358,
+    "scope3": 1140,
+    "total": 1606,
+    "target": 1620,
+    "optimized": 1345
+  },
+  {
+    "month": "3月",
+    "scope1": 125,
+    "scope2": 412,
+    "scope3": 1310,
+    "total": 1847,
+    "target": 1760,
+    "optimized": 1525
+  },
+  {
+    "month": "4月",
+    "scope1": 118,
+    "scope2": 392,
+    "scope3": 1245,
+    "total": 1755,
+    "target": 1740,
+    "optimized": 1440
+  },
+  {
+    "month": "5月",
+    "scope1": 121,
+    "scope2": 404,
+    "scope3": 1272,
+    "total": 1797,
+    "target": 1720,
+    "optimized": 1465
+  },
+  {
+    "month": "6月",
+    "scope1": 126,
+    "scope2": 418,
+    "scope3": 1315,
+    "total": 1859,
+    "target": 1700,
+    "optimized": 1490
+  },
+  {
+    "month": "7月",
+    "scope1": 130,
+    "scope2": 432,
+    "scope3": 1348,
+    "total": 1910,
+    "target": 1680,
+    "optimized": 1520
+  },
+  {
+    "month": "8月",
+    "scope1": 124,
+    "scope2": 415,
+    "scope3": 1285,
+    "total": 1824,
+    "target": 1660,
+    "optimized": 1455
+  },
+  {
+    "month": "9月",
+    "scope1": 115,
+    "scope2": 380,
+    "scope3": 1210,
+    "total": 1705,
+    "target": 1640,
+    "optimized": 1368
+  },
+  {
+    "month": "10月",
+    "scope1": 112,
+    "scope2": 368,
+    "scope3": 1175,
+    "total": 1655,
+    "target": 1610,
+    "optimized": 1315
+  },
+  {
+    "month": "11月",
+    "scope1": 110,
+    "scope2": 354,
+    "scope3": 1145,
+    "total": 1609,
+    "target": 1580,
+    "optimized": 1270
+  },
+  {
+    "month": "12月",
+    "scope1": 109,
+    "scope2": 342,
+    "scope3": 1110,
+    "total": 1561,
+    "target": 1550,
+    "optimized": 1235
+  }
+]

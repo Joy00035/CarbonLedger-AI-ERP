@@ -21,18 +21,18 @@ $('approve').onclick=act(async()=>{
 })
 async function load(){
  const q='?price='+$('price').value+'&cap='+$('cap').value,n=++seq
- const {entries,bom,plan:p}=await api('/state'+q)
- if(n!==seq)return
+ const data=await api('/state'+q),{entries,bom,plan:p}=data
+ if(n!==seq)return;renderExtra(data)
  $('pct').textContent=p.cap+'%';$('download').href='/export'+q
  $('products').innerHTML=table('產品 年產量(t) 原料 電力 加工 其他 足跡合計 調整後毛利率',bom.map(x=>[x.id+' '+x.name,fmt(x.tons),...x.layers.map(fmt),fmt(x.pcf),fmt(x.margin)+'%']))
- $('journal').innerHTML=entries.length?table('單號 產品 借方 貸方 tCO₂e 覆核人 時間(UTC)',entries.reverse().map(x=>[x.id,x.sku,x.debit,x.credit,fmt(x.carbon),x.reviewer,x.time])):'尚無過帳紀錄，產品表使用基準資料。'
+ $('journal').innerHTML=entries.length?table('單號 產品 借方 貸方 tCO₂e 覆核人 時間(UTC)',entries.slice().reverse().map(x=>[x.id,x.sku,x.debit,x.credit,fmt(x.carbon),x.reviewer,x.time])):'尚無過帳紀錄，產品表使用基準資料。'
  const b=p.best,f=p.front,z=f.at(-1),a=p.base
  $('cards').innerHTML=[['可行方案',fmt(p.count)+' 組'],['非支配方案',f.length+' 組'],['新增支出',fmt(b.cost/10000)+' 萬元'],['較基準減排',fmt(a.emissions-b.emissions)+' t']].map(([k,v])=>'<article>'+k+'<b>'+v+'</b></article>').join('')
  const X=r=>90+840*r.cost/z.cost,Y=r=>25+190*(a.emissions-r.emissions)/(a.emissions-z.emissions)
  $('plot').innerHTML='<svg viewBox="0 0 1010 255"><path d="M90 25V215H930" fill="none" stroke="#ccdadd"/><polyline stroke="#008575" fill="none" stroke-width="3" points="'+f.map(r=>X(r)+','+Y(r)).join(' ')+'"/><circle r="8" fill="#e87935" cx="'+X(b)+'" cy="'+Y(b)+'"/><text x="0" y="30">'+fmt(a.emissions)+'</text><text x="0" y="215">'+fmt(z.emissions)+'</text><text x="90" y="242">0</text><text x="910" y="242">'+fmt(z.cost/10000)+'</text></svg>'
  $('result').innerHTML=table('方案 再生鋼 再生鋁 綠電 排放(t) 增支＋影子碳成本(元)',[a,b].map((r,i)=>[i?'● 最低評估成本':'基準',r.s+'%',r.a+'%',r.g+'%',fmt(r.emissions),fmt(r.score)]))
 }
-$('price').onchange=$('cap').onchange=act(load);act(load)()
+$('price').onchange=$('cap').onchange=act(load);window.addEventListener('DOMContentLoaded',act(load))
 $('batch').onclick=act(async()=>{
  const file=$('file').files[0]
  if(!file||file.size>3600)throw Error('請選擇小於 3,600 bytes 的 CSV')

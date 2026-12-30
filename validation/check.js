@@ -17,8 +17,14 @@ for(const price of [0,1000,2975,6000]){
  assert.deepEqual(front,p.front)
  assert.equal(p.feasible.find(r=>r.s===65&&r.a===65&&r.g===40).cost,3025905)
 }
+const fuel=parse('FO-1 S45C FO 500 L 2.606')
+assert.equal(fuel.carbon,1.303)
+assert.equal(bom([fuel],2975)[2].layers[2],1.303/534)
+const sale=parse('SO-1 M12 SO 10 t 1.76')
+assert.deepEqual(bom([sale],2975),bom([],2975))
 const base='http://127.0.0.1:'+server.address().port
 async function post(body){return fetch(base+'/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}
+assert.equal((await post({raw,token:'missing',confirm:true,id:e.id,reviewer:'QA'})).status,400)
 const payload={raw,id:e.id,confirm:true,reviewer:'QA',carbon:0}
 assert.equal((await post({...payload,confirm:false})).status,400)
 assert.equal((await (await post(payload)).json()).carbon,1740)

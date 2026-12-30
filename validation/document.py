@@ -14,7 +14,7 @@ for i,page in enumerate(book):
  im=page.render(scale=.37).to_pil()
  sheet.paste(im,((i%4)*225,(i//4)*320))
 sheet.save('assets/preview.png')
-assert len(texts)==12
+assert len(texts)==16
 body=''.join(texts)
 paras=doc.paragraphs+[p for t in doc.tables for r in t.rows for c in r.cells for p in c.paragraphs]
 missing=[p.text[:30] for p in paras if ''.join(p.text.split()) not in body]
