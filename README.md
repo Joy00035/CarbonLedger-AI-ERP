@@ -56,20 +56,20 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\app\start.ps1
 
 ### 整合版年度採購、AI 與動態毛利
 
-請使用根目錄的 `app/server.js` 啟動。主站左側選單可進入 [年度工作台](http://127.0.0.1:3721/lab/)，兩個介面共用服務、單號、過帳交易和沖銷紀錄。勿另開 `brian/app/server.js`，該入口只供原版獨立驗證，會寫入另一個帳本。
+請使用根目錄的 `app/server.js` 啟動。主站左側選單可進入 [年度工作台](http://127.0.0.1:3721/lab/)，兩個介面共用服務、單號、過帳交易和沖銷紀錄。勿另開 `annual-planning/app/server.js`，該入口只供原版獨立驗證，會寫入另一個帳本。
 
 新電腦如需年度工作台的 RapidOCR、Qwen 與預算限制 MILP，請先在 Windows x64、Python 3.12 環境執行一次下列指令。安裝會下載套件與約 491 MB 的模型，校驗後留在本機。一般帳本、年度批次、毛利與列舉試算不需下載模型。
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\brian\setup.ps1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\annual-planning\setup.ps1
 ```
 
-1. 在年度工作台選「AI 憑證」，以鋼材範例辨識圖片。檢查係數和檢索結果，填寫覆核人代號後過帳。也可用「碳帳與毛利」手動輸入，或匯入 [年度 CSV 範例](brian/validation/example.csv)。整批上限 50 筆，請避免重複匯入同一批活動。
+1. 在年度工作台選「AI 憑證」，以鋼材範例辨識圖片。檢查係數和檢索結果，填寫覆核人代號後過帳。也可用「碳帳與毛利」手動輸入，或匯入 [年度 CSV 範例](annual-planning/validation/example.csv)。整批上限 50 筆，請避免重複匯入同一批活動。
 2. 年度批次按示範日期 2026-12-28 入帳，財務值依模擬單價估算。PO 使用公噸，WO 使用 kWh，FO 使用公升，SO 僅移轉碳。主站按月份將新增排放加到組織基線。年度工作台按 SKU 將同類型第一筆全年資料取代範例層，後續同類型再累加。主站單筆與一般 ERP 匯入不會取代全年資料。兩種口徑的總量不可相加。
 3. 點「回共用帳本與沖銷」，找到原分錄並輸入沖銷原因。原分錄留在主帳本，年度試算會排除已沖銷批次。工作台情境 JSON 可能包含辨識文字與覆核人代號，請勿對外公開。
 4. 「年度採購」可輸入預算，透過 SciPy HiGHS 求解 MILP，再以獨立列舉驗算。綠電上限 40% 時共 2,592 組。主站綠色 MRP 保留報告使用的 273 組校準情境，兩者假設不同。
 
-原版年度工作台的文件和驗證資料保留於 `brian/`，其 README 路徑以該目錄為準。初賽採用 `deliverables/` 的整合版，`brian/deliverables/` 僅作歷史對照。舊版獨立 JSON、ledger.db 及個人資料不會匯入。
+原版年度工作台的文件和驗證資料保留於 `annual-planning/`，其 README 路徑以該目錄為準。初賽採用 `deliverables/` 的整合版，`annual-planning/deliverables/` 僅作歷史對照。舊版獨立 JSON、ledger.db 及個人資料不會匯入。
 
 ## 驗證與展示
 
@@ -87,7 +87,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\brian\setup.ps1
 
 ```powershell
 node --test app/server.test.js
-node brian/validation/check.js
+node annual-planning/validation/check.js
 # 選用，需 Node Playwright、Edge、上述本機模型與運算套件，使用記憶體帳本。
 node validation/merge-smoke.js
 # 選用，重拍初賽 13 張截圖並驗算毛利、AI、沖銷與 MILP。需同上環境。

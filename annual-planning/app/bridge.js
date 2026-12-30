@@ -8,7 +8,7 @@ module.exports=async function run(payload){
  let out='',err=''
  child.stdout.on('data',b=>out+=b)
  child.stderr.on('data',b=>err+=b)
- child.once('error',()=>reject(Error('請先在專案根目錄執行 brian/setup.ps1')))
+ child.once('error',()=>reject(Error('請先在專案根目錄執行 annual-planning/setup.ps1')))
  child.stdin.on('error',reject)
  child.on('close',code=>{
  try{if(code!==0)throw Error()

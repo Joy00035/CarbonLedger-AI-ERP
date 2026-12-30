@@ -1,7 +1,7 @@
 // Annual lots use physical units (t, kWh or L). A per-tonne WO in the
 // general journal must never replace the annual model's entire kWh layer.
-const { products } = require('../brian/app/model');
-const { handler } = require('../brian/app/server');
+const { products } = require('../annual-planning/app/model');
+const { handler } = require('../annual-planning/app/server');
 
 const skuMap = { M12: 'SKU-BOLT-M12', AL6061: 'SKU-FLANGE-AL6061', S45C: 'SKU-NUT-S45C' };
 const accounts = {

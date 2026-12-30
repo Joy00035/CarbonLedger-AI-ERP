@@ -57,7 +57,7 @@ server.listen(0, '127.0.0.1', async () => {
       fees.push(f.tiers.map(t => t.annualFeeNTD));
     }
     assert.deepEqual(fees, [[2100000,700000,350000], [1920000,640000,320000]]);
-    const cases = require('../brian/validation/milp.json');
+    const cases = require('../annual-planning/validation/milp.json');
     const solutions = [];
     for (const {price, cap, milp} of cases) {
       const solution = await api('/lab/milp', {price, cap, budget: milp.budget});
